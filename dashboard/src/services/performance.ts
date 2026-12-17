@@ -58,19 +58,27 @@ export const readPerformanceMetrics = (): PerformanceMetric[] => {
 }
 
 const appendMetric = (metric: PerformanceMetric, persistImmediately: boolean, reportToDatadog: boolean) => {
-  metricCache = [...readPerformanceMetrics(), metric].slice(-MAX_METRICS)
-  if (persistImmediately) {
-    persistMetrics(metricCache)
-  } else if (typeof window !== 'undefined') {
-    if (componentMetricFlushTimer) window.clearTimeout(componentMetricFlushTimer)
-    componentMetricFlushTimer = window.setTimeout(() => {
-      componentMetricFlushTimer = undefined
-      persistMetrics(metricCache || [])
-    }, 1000)
+  if (!metricCache) {
+    readPerformanceMetrics()
   }
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(METRIC_EVENT, { detail: metric }))
-    if (reportToDatadog) window.DD_RUM?.addAction?.('proxypay.performance.metric', metric)
+  metricCache!.push(metric)
+  if (metricCache!.length > MAX_METRICS) {
+    metricCache = metricCache!.slice(-MAX_METRICS)
+  }
+  if (persistImmediately) {
+    persistMetrics(metricCache!)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(METRIC_EVENT, { detail: metric }))
+      if (reportToDatadog) window.DD_RUM?.addAction?.('proxypay.performance.metric', metric)
+    }
+  } else if (typeof window !== 'undefined') {
+    if (!componentMetricFlushTimer) {
+      componentMetricFlushTimer = window.setTimeout(() => {
+        componentMetricFlushTimer = undefined
+        persistMetrics(metricCache || [])
+        window.dispatchEvent(new CustomEvent(METRIC_EVENT, { detail: metric }))
+      }, 1000)
+    }
   }
 }
 
