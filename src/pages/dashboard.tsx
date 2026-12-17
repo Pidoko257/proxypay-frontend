@@ -6,13 +6,18 @@ import { dashboardMessages, type DashboardLocale } from '../i18n/dashboard';
 import { getTransactionAnalytics } from '../utils/transactionAnalytics';
 import Toast from '../components/Toast';
 import Breadcrumb from '../components/Breadcrumb';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 export default function DashboardPage(): React.JSX.Element {
   const [query, setQuery] = useState('');
   const [locale, setLocale] = useState<DashboardLocale>('en');
   const [showFailureNotice, setShowFailureNotice] = useState(true);
   const messages = dashboardMessages[locale];
-  const filteredTransactions = useMemo(() => filterTransactions(transactions, query), [query]);
+  const debouncedQuery = useDebouncedValue(query, 300);
+  const filteredTransactions = useMemo(
+    () => filterTransactions(transactions, debouncedQuery),
+    [debouncedQuery],
+  );
   const analytics = useMemo(() => getTransactionAnalytics(filteredTransactions), [filteredTransactions]);
   const maxDailyVolume = Math.max(...analytics.volumeByDay.map(([, volume]) => volume), 1);
 
