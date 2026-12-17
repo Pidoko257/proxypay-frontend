@@ -15,6 +15,7 @@ import { PerformanceDashboard } from './components/PerformanceDashboard'
 import { canAccess } from './auth/access'
 import { useSessionExpiration } from './hooks/useSessionExpiration'
 import { useFeatureFlagStore } from './stores/featureFlagStore'
+import { useToastStore } from './stores/toastStore'
 import type { Transaction } from './services/api'
 import type { TransactionMergeResult } from './services/duplicateDetection'
 import './App.css'
@@ -73,6 +74,27 @@ export default function App() {
     transactions,
   } = useTransactionStore()
   const [drawerOpen, setDrawerOpen] = useState(false)
+  const [isOffline, setIsOffline] = useState<boolean>(() =>
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const handleOffline = () => {
+      setIsOffline(true)
+      useToastStore.getState().error('Network connection lost. Check your internet connection.')
+    }
+    const handleOnline = () => {
+      setIsOffline(false)
+      useToastStore.getState().info('Network connection restored.')
+    }
+    window.addEventListener('offline', handleOffline)
+    window.addEventListener('online', handleOnline)
+    return () => {
+      window.removeEventListener('offline', handleOffline)
+      window.removeEventListener('online', handleOnline)
+    }
+  }, [])
   const [fullPageTransaction, setFullPageTransaction] = useState(false)
   const canManageNotifications = canAccess('notification-settings')
   const performanceEnabled = useFeatureFlagStore((state) => state.isEnabled('performance-alerts'))
@@ -246,6 +268,12 @@ export default function App() {
       <RenderProfiler id="ToastNotifications">
         <ToastNotifications />
       </RenderProfiler>
+
+      {isOffline && (
+        <div className="network-offline-banner" role="alert" aria-live="assertive">
+          You are currently offline. Live transaction updates and API actions may fail until connectivity is restored.
+        </div>
+      )}
 
       <header className="app-header">
         <div className="header-content">
