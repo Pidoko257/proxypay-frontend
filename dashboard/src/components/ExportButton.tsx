@@ -81,18 +81,28 @@ export const ExportButton: React.FC = () => {
     }
 
     setScheduling(true)
+    const payload = {
+      includeAuditTrail: includeAudit,
+      scheduledFor: new Date(scheduledFor).toISOString(),
+      filters: useTransactionStore.getState().filters,
+    }
+    const maxAttempts = 3
     try {
-      await proxyPayAPI.scheduleExport({
-        includeAuditTrail: includeAudit,
-        scheduledFor: new Date(scheduledFor).toISOString(),
-        filters: useTransactionStore.getState().filters,
-      })
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          await proxyPayAPI.scheduleExport(payload)
+          break
+        } catch (err) {
+          if (attempt === maxAttempts) throw err
+          await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** (attempt - 1)))
+        }
+      }
       alert('Export scheduled. You will be notified when it is ready.')
       setScheduledFor('')
       setShowOptions(false)
     } catch (error) {
-      console.error('Scheduling export failed:', error)
-      alert('Failed to schedule export')
+      console.error('Scheduling export failed after retries:', error)
+      alert('Failed to schedule export after retrying. Please check your connection and try again.')
     } finally {
       setScheduling(false)
     }
