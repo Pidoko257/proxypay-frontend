@@ -10,8 +10,13 @@ const handleRender: ProfilerOnRenderCallback = (id, phase, actualDuration, baseD
   recordComponentRender(id, actualDuration, baseDuration, phase)
 }
 
-export const RenderProfiler = ({ id, children }: RenderProfilerProps) => (
-  <Profiler id={id} onRender={handleRender}>
-    {children}
-  </Profiler>
-)
+export const RenderProfiler = ({ id, children }: RenderProfilerProps) => {
+  if (!import.meta.env.DEV && import.meta.env.MODE === 'production') {
+    return <>{children}</>
+  }
+  return (
+    <Profiler id={id} onRender={handleRender}>
+      {children}
+    </Profiler>
+  )
+}
