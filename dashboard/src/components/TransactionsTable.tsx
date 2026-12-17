@@ -210,6 +210,14 @@ const TransactionsTableInner: React.FC<{
 
   // ── Filter state ────────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
   const [dateRange, setDateRange] = useState<DateRange>({
     preset: 'all',
     startDate: '',
@@ -285,12 +293,12 @@ const TransactionsTableInner: React.FC<{
     () =>
       (transactions ?? []).filter(
         (tx) =>
-          matchesSearch(tx, searchQuery) &&
+          matchesSearch(tx, debouncedSearchQuery) &&
           matchesDateRange(tx, dateRange) &&
           matchesStatus(tx, selectedStatuses) &&
           matchesProviders(tx, selectedProviders)
       ),
-    [transactions, searchQuery, dateRange, selectedStatuses, selectedProviders]
+    [transactions, debouncedSearchQuery, dateRange, selectedStatuses, selectedProviders]
   )
 
   const filteredAndSorted = useMemo(() => {
