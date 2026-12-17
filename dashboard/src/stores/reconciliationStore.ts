@@ -54,8 +54,14 @@ export function reconcileRecords(
     dashboardByRef.set(tx.reference.toLowerCase().trim(), tx)
   }
 
-  // Process every external record
+  // Deduplicate external records by normalized reference so repeated uploads or duplicate rows do not accumulate unmerged entries
+  const deduplicatedExternal = new Map<string, ExternalRecord>()
   for (const ext of external) {
+    deduplicatedExternal.set(ext.reference.toLowerCase().trim(), ext)
+  }
+
+  // Process every deduplicated external record
+  for (const ext of deduplicatedExternal.values()) {
     const key = ext.reference.toLowerCase().trim()
     const dashTx = dashboardByRef.get(key)
 
@@ -118,10 +124,15 @@ export const useReconciliationStore = create<ReconciliationStore>((set, get) => 
   activeFilter: 'all',
 
   uploadFile: async (file: File) => {
-    set({ isUploading: true })
-    const text = await file.text()
-    const parseResult = parseExternalCSV(text)
-    set({ parseResult, fileName: file.name, isUploading: false })
+    set({ isUploading: true, results: [], activeFilter: 'all' })
+    try {
+      const text = await file.text()
+      const parseResult = parseExternalCSV(text)
+      set({ parseResult, fileName: file.name, results: [], activeFilter: 'all', isUploading: false })
+    } catch (error) {
+      set({ isUploading: false })
+      throw error
+    }
   },
 
   runReconciliation: (transactions: Transaction[]) => {
