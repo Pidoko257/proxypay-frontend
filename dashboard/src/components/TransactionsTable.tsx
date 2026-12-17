@@ -207,6 +207,14 @@ export const TransactionsTable: React.FC<{
 
   // ── Filter state ────────────────────────────────────────────────────────────
   const [searchQuery, setSearchQuery] = useState('')
+  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('')
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearchQuery(searchQuery)
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [searchQuery])
   const [dateRange, setDateRange] = useState<DateRange>({
     preset: 'all',
     startDate: '',
@@ -281,7 +289,7 @@ export const TransactionsTable: React.FC<{
   const filteredAndSorted = useMemo(() => {
     const filtered = (transactions ?? []).filter(
       (tx) =>
-        matchesSearch(tx, searchQuery) &&
+        matchesSearch(tx, debouncedSearchQuery) &&
         matchesDateRange(tx, dateRange) &&
         matchesStatus(tx, selectedStatuses) &&
         matchesProviders(tx, selectedProviders)
@@ -300,7 +308,7 @@ export const TransactionsTable: React.FC<{
           : String(aVal).localeCompare(String(bVal))
       return sort.direction === 'asc' ? result : -result
     })
-  }, [transactions, searchQuery, dateRange, selectedStatuses, selectedProviders, sort])
+  }, [transactions, debouncedSearchQuery, dateRange, selectedStatuses, selectedProviders, sort])
 
   // #723 — Distinguish the server total from the number of loaded rows.
   // `serverTotal` reflects the full result set on the server; `loadedCount`
