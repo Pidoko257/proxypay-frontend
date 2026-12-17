@@ -23,9 +23,33 @@ interface TransactionStore {
   clearError: () => void
 }
 
+const FILTER_STORAGE_KEY = 'proxypay_transaction_filters:v1'
+
 const defaultFilters: TransactionFilters = {
   limit: 50,
   offset: 0,
+}
+
+const loadPersistedFilters = (): TransactionFilters => {
+  if (typeof localStorage === 'undefined') return defaultFilters
+  try {
+    const raw = localStorage.getItem(FILTER_STORAGE_KEY)
+    if (!raw) return defaultFilters
+    const parsed = JSON.parse(raw) as Partial<TransactionFilters>
+    if (!parsed || typeof parsed !== 'object') return defaultFilters
+    return { ...defaultFilters, ...parsed }
+  } catch {
+    return defaultFilters
+  }
+}
+
+const savePersistedFilters = (filters: TransactionFilters): void => {
+  if (typeof localStorage === 'undefined') return
+  try {
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify(filters))
+  } catch {
+    // Ignore storage quota / private browsing errors
+  }
 }
 
 // Filter keys that, when changed, invalidate the current pagination offset.
@@ -76,7 +100,7 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
   error: null,
   detailError: null,
   total: 0,
-  filters: defaultFilters,
+  filters: loadPersistedFilters(),
 
   fetchTransactions: async (filters: TransactionFilters) => {
     listAbortController?.abort()
@@ -257,13 +281,22 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
       const offset =
         newFilters.offset ?? (filterChanged ? 0 : state.filters.offset)
 
+      const updatedFilters = { ...state.filters, ...newFilters, offset }
+      savePersistedFilters(updatedFilters)
       return {
-        filters: { ...state.filters, ...newFilters, offset },
+        filters: updatedFilters,
       }
     })
   },
 
   resetFilters: () => {
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem(FILTER_STORAGE_KEY)
+      } catch {
+        // Ignore storage removal errors
+      }
+    }
     set({ filters: defaultFilters })
   },
 
