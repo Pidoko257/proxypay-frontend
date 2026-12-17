@@ -206,7 +206,19 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
             </div>
           </section>
 
-          {/* Amount & Fees */}
+            {/* Amount & Fees */}
+          {(() => {
+            const rawPlatform = transaction.feeBreakdown.platformFee
+            const rawNetwork = transaction.feeBreakdown.networkFee
+            const rawProvider = transaction.feeBreakdown.providerFee
+            const rawSum = rawPlatform + rawNetwork + rawProvider
+            const totalCents = Math.round(
+              (Number.isFinite(transaction.fee) && transaction.fee > 0 ? transaction.fee : rawSum) * 100
+            )
+            const platformCents = Math.round(rawPlatform * 100)
+            const networkCents = Math.round(rawNetwork * 100)
+            const providerCents = totalCents - platformCents - networkCents
+            return (
           <section className="detail-section">
             <h3>Amount &amp; Fees</h3>
             <div className="detail-grid">
@@ -218,7 +230,7 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
               </div>
               <div className="detail-item">
                 <label>Total Fee</label>
-                <p>${transaction.fee.toFixed(2)}</p>
+                <p>${(totalCents / 100).toFixed(2)}</p>
               </div>
             </div>
 
@@ -228,19 +240,21 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
               <div className="breakdown-items">
                 <div className="breakdown-item">
                   <span>Platform Fee</span>
-                  <span>${transaction.feeBreakdown.platformFee.toFixed(2)}</span>
+                  <span>${(platformCents / 100).toFixed(2)}</span>
                 </div>
                 <div className="breakdown-item">
                   <span>Network Fee</span>
-                  <span>${transaction.feeBreakdown.networkFee.toFixed(2)}</span>
+                  <span>${(networkCents / 100).toFixed(2)}</span>
                 </div>
                 <div className="breakdown-item">
                   <span>Provider Fee</span>
-                  <span>${transaction.feeBreakdown.providerFee.toFixed(2)}</span>
+                  <span>${(providerCents / 100).toFixed(2)}</span>
                 </div>
               </div>
             </div>
           </section>
+            )
+          })()}
 
           {/* Timestamps */}
           <section className="detail-section">
