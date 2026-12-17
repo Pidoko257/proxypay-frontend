@@ -29,6 +29,20 @@ function readPageFromUrl(): Page {
   return page && (VALID_PAGES as string[]).includes(page) ? (page as Page) : 'transactions'
 }
 
+function stripSearchDialogHash(hash: string): string {
+  if (!hash) return ''
+  const lower = hash.toLowerCase()
+  if (
+    lower === '#search' ||
+    lower.startsWith('#search-') ||
+    lower.startsWith('#search=') ||
+    lower.startsWith('#portal-search')
+  ) {
+    return ''
+  }
+  return hash
+}
+
 function writePageToUrl(page: Page) {
   if (typeof window === 'undefined') return
   const params = new URLSearchParams(window.location.search)
@@ -38,7 +52,8 @@ function writePageToUrl(page: Page) {
     params.set('page', page)
   }
   const query = params.toString()
-  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`
+  const cleanHash = stripSearchDialogHash(window.location.hash)
+  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${cleanHash}`
   window.history.replaceState(null, '', nextUrl)
   // Issue #945: replaceState does not fire `popstate`, so notify listeners
   // (e.g. route metadata updates in main.tsx) via a custom event.
@@ -126,6 +141,9 @@ export default function App() {
     setSearchOpen(false)
     setSearchQuery('')
     setActiveIndex(0)
+    if (typeof window !== 'undefined' && stripSearchDialogHash(window.location.hash) !== window.location.hash) {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
+    }
   }, [])
 
   const navigateToRoute = useCallback(
