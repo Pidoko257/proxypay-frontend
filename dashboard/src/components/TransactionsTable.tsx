@@ -184,10 +184,13 @@ const matchesProviders = (
   return providers.some((provider) => provider === tx.provider)
 }
 
-export const TransactionsTable: React.FC<{
+const TransactionsTableInner: React.FC<{
   onRowClick: (tx: Transaction) => void
 }> = ({ onRowClick }) => {
-  const { transactions, loading, error, fetchTransactions } = useTransactionStore()
+  const transactions = useTransactionStore((state) => state.transactions)
+  const loading = useTransactionStore((state) => state.loading)
+  const error = useTransactionStore((state) => state.error)
+  const fetchTransactions = useTransactionStore((state) => state.fetchTransactions)
   // #723 — Server-reported total, distinct from the number of loaded rows.
   const serverTotal = useTransactionStore((state) => state.total)
 
@@ -277,20 +280,24 @@ export const TransactionsTable: React.FC<{
     virtuosoRef.current?.scrollToIndex({ index: 0, align: 'start' })
   }, [])
 
-  // ── Composed filtering + sorting (AND logic) ─────────────────────────────────
+  // ── Composed filtering + sorting (memoized independently to avoid unnecessary re-sorts) ─
+  const filteredTransactions = useMemo(
+    () =>
+      (transactions ?? []).filter(
+        (tx) =>
+          matchesSearch(tx, searchQuery) &&
+          matchesDateRange(tx, dateRange) &&
+          matchesStatus(tx, selectedStatuses) &&
+          matchesProviders(tx, selectedProviders)
+      ),
+    [transactions, searchQuery, dateRange, selectedStatuses, selectedProviders]
+  )
+
   const filteredAndSorted = useMemo(() => {
-    const filtered = (transactions ?? []).filter(
-      (tx) =>
-        matchesSearch(tx, searchQuery) &&
-        matchesDateRange(tx, dateRange) &&
-        matchesStatus(tx, selectedStatuses) &&
-        matchesProviders(tx, selectedProviders)
-    )
-
-    if (!sort.column) return filtered
-
-    return [...filtered].sort((a, b) => {
-      const col = sort.column as keyof Transaction
+    if (!sort.column) return filteredTransactions
+    const col = sort.column
+    const dir = sort.direction
+    return [...filteredTransactions].sort((a, b) => {
       const aVal = a[col]
       const bVal = b[col]
       if (aVal === bVal) return 0
@@ -298,9 +305,9 @@ export const TransactionsTable: React.FC<{
         typeof aVal === 'number' && typeof bVal === 'number'
           ? aVal - bVal
           : String(aVal).localeCompare(String(bVal))
-      return sort.direction === 'asc' ? result : -result
+      return dir === 'asc' ? result : -result
     })
-  }, [transactions, searchQuery, dateRange, selectedStatuses, selectedProviders, sort])
+  }, [filteredTransactions, sort.column, sort.direction])
 
   // #723 — Distinguish the server total from the number of loaded rows.
   // `serverTotal` reflects the full result set on the server; `loadedCount`
@@ -388,3 +395,5 @@ export const TransactionsTable: React.FC<{
       setActiveRowIndex(index)
       const row = event.currentTarget.closest('tr')
       if (row) schedulePreview(tx, row)
+
+export const TransactionsTable = React.memo(TransactionsTableInner)
