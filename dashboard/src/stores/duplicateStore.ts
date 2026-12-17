@@ -14,6 +14,7 @@ import {
 interface DuplicateStore {
   groups: DuplicateTransactionGroup[]
   serverGroups: DuplicateTransactionGroup[]
+  localGroups: DuplicateTransactionGroup[]
   loading: boolean
   error: string | null
   markedTransactionIds: string[]
@@ -79,6 +80,7 @@ let groupsAbortController: AbortController | null = null
 export const useDuplicateStore = create<DuplicateStore>((set, get) => ({
   groups: [],
   serverGroups: [],
+  localGroups: [],
   loading: false,
   error: null,
   markedTransactionIds: [],
@@ -100,7 +102,7 @@ export const useDuplicateStore = create<DuplicateStore>((set, get) => ({
       )(filters, { signal: controller.signal })
       if (requestId !== latestGroupsRequest || controller.signal.aborted) return
       set((state) => ({
-        groups: combineGroups(state.serverGroups, groups),
+        groups: combineGroups(groups, state.localGroups),
         serverGroups: groups,
         loading: false,
       }))
@@ -124,12 +126,20 @@ export const useDuplicateStore = create<DuplicateStore>((set, get) => ({
   },
 
   setLocalTransactions: (transactions) => {
-    set((state) => ({
-      groups: combineGroups(
-        state.serverGroups,
-        detectDuplicateTransactions(transactions)
-      ),
-    }))
+    const localGroups = detectDuplicateTransactions(transactions)
+    const activeIds = new Set(transactions.map((tx) => tx.id))
+    set((state) => {
+      const serverIds = new Set(
+        state.serverGroups.flatMap((group) => group.transactionIds)
+      )
+      return {
+        localGroups,
+        groups: combineGroups(state.serverGroups, localGroups),
+        markedTransactionIds: state.markedTransactionIds.filter(
+          (id) => activeIds.has(id) || serverIds.has(id)
+        ),
+      }
+    })
   },
 
   markGroup: async (group, canonicalId = group.canonicalId) => {
