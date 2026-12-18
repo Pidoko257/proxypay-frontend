@@ -1,3 +1,5 @@
+import { clearAuthenticationData } from './tokenCleanup'
+
 export type DashboardRole = 'admin' | 'analyst' | 'viewer'
 export type DashboardFeature = 'transactions' | 'transaction-export' | 'notification-settings'
 
@@ -24,4 +26,16 @@ export function getCurrentRole(): DashboardRole {
 
 export function canAccess(feature: DashboardFeature, role = getCurrentRole()): boolean {
   return featureRoles[feature].includes(role)
+}
+
+/**
+ * Complete logout that securely clears all authentication data.
+ * Should be called when:
+ * - User clicks logout
+ * - Session expires
+ * - Authentication error occurs
+ * - User is logged out by another tab/window
+ */
+export function logout(): void {
+  clearAuthenticationData()
 }
