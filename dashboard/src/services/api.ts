@@ -301,6 +301,34 @@ export function parseValidationResult(payload: unknown): ValidationResult {
   }
 }
 
+/**
+ * Deep clone utility for response data.
+ * Uses structuredClone when available (most modern browsers), falls back to JSON.parse/stringify.
+ * This prevents one subscriber from mutating response data that affects other subscribers (#XXX).
+ */
+function deepClone<T>(data: T): T {
+  if (data === null || typeof data !== 'object') {
+    return data
+  }
+
+  // Use structuredClone if available (modern browsers)
+  if (typeof structuredClone === 'function') {
+    try {
+      return structuredClone(data)
+    } catch (e) {
+      // Fall back to JSON method if structuredClone fails
+    }
+  }
+
+  // Fallback: JSON.parse/stringify (works for plain objects/arrays)
+  try {
+    return JSON.parse(JSON.stringify(data))
+  } catch {
+    // If even JSON fails, return the original (this shouldn't happen for API responses)
+    return data
+  }
+}
+
 class ProxyPayAPI {
   private client: AxiosInstance
   private authToken: string | null = null
@@ -314,165 +342,219 @@ class ProxyPayAPI {
       },
     })
 
-type Primitive = string | number | boolean
-
-const encode = (value: Primitive): string => encodeURIComponent(String(value))
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const defaultStyle = (location: ParameterLocation): ParameterStyle =>
-  location === 'path' || location === 'header' ? 'simple' : 'form'
-
-const defaultExplode = (style: ParameterStyle): boolean => style === 'form'
-
-/**
- * Serialize a single parameter value according to its OpenAPI style/explode
- * metadata. Returns the encoded query-string fragment (without a leading `?`).
- * For path/header/cookie locations the raw (unencoded) value is returned so
- * callers can encode it in the appropriate context.
- */
-export function serializeParameter(
-  name: string,
-  value: unknown,
-  options: ParameterSerializationOptions = {}
-): string {
-  const location = options.location ?? 'query'
-  const style = options.style ?? defaultStyle(location)
-  const explode = options.explode ?? defaultExplode(style)
-  const encodedName = encodeURIComponent(name)
-
-  if (value === undefined || value === null) return ''
-
-  if (Array.isArray(value)) {
-    const items = value.map((item) => encode(item as Primitive))
-    if (style === 'spaceDelimited') {
-      return `${encodedName}=${items.join('%20')}`
-    }
-    if (style === 'pipeDelimited') {
-      return `${encodedName}=${items.join('|')}`
-    }
-    if (style === 'simple') {
-      return items.join(',')
-    }
-    // form (default for query/cookie)
-    if (explode) {
-      return items.map((item) => `${encodedName}=${item}`).join('&')
-    }
-    return `${encodedName}=${items.join(',')}`
-  }
-
-  if (isPlainObject(value)) {
-    const entries = Object.entries(value).filter(
-      ([, v]) => v !== undefined && v !== null
+    // Register response interceptor to clone response data
+    // This ensures each subscriber gets their own independent copy
+    this.client.interceptors.response.use(
+      (response) => {
+        // Clone the response data to prevent mutations from affecting other subscribers
+        if (response.data) {
+          response.data = deepClone(response.data)
+        }
+        return response
+      },
+      (error) => {
+        // For error responses with data, also clone it
+        if (error.response && error.response.data) {
+          error.response.data = deepClone(error.response.data)
+        }
+        return Promise.reject(error)
+      }
     )
-    if (style === 'deepObject') {
-      return entries
-        .map(([k, v]) => `${encodedName}%5B${encodeURIComponent(k)}%5D=${encode(v as Primitive)}`)
-        .join('&')
-    }
-    if (style === 'simple') {
-      return entries.map(([k, v]) => `${encodeURIComponent(k)},${encode(v as Primitive)}`).join(',')
-    }
-    // form
-    if (explode) {
-      return entries
-        .map(([k, v]) => `${encodeURIComponent(k)}=${encode(v as Primitive)}`)
-        .join('&')
-    }
-    const flat = entries
-      .map(([k, v]) => `${encodeURIComponent(k)},${encode(v as Primitive)}`)
-      .join(',')
-    return `${encodedName}=${flat}`
-  }
 
-  return `${encodedName}=${encode(value as Primitive)}`
-}
-
-/**
- * Serialize a set of parameters into a query string using each parameter's
- * style/explode metadata. Returns a string without a leading `?`.
- */
-export function serializeQueryParameters(
-  params: Record<string, unknown>,
-  metadata: Record<string, ParameterSerializationOptions> = {}
-): string {
-  const parts: string[] = []
-  for (const [name, value] of Object.entries(params)) {
-    if (value === undefined || value === null) continue
-    const fragment = serializeParameter(name, value, {
-      location: 'query',
-      ...metadata[name],
+    // Register request interceptor for logging
+    this.client.interceptors.request.use((config) => {
+      const store = useInterceptorLogStore.getState()
+      const logId = store.addRequest(
+        config.method?.toUpperCase() || 'GET',
+        config.url || '',
+        config.params || {},
+        config.headers as Record<string, string>
+      )
+      ;(config as any).__interceptorLogId = logId
+      return config
     })
-    if (fragment) parts.push(fragment)
+
+    // Register response interceptor for logging (must come after cloning)
+    this.client.interceptors.response.use(
+      (response) => {
+        const logId = (response.config as any).__interceptorLogId
+        if (logId) {
+          const store = useInterceptorLogStore.getState()
+          store.resolveRequest(
+            logId,
+            response.status,
+            response.headers as Record<string, string>,
+            Date.now() - (new Date((response.config as any).__requestTime || 0).getTime() || Date.now())
+          )
+        }
+        return response
+      },
+      (error) => {
+        const config = error.config || error.response?.config
+        const logId = (config as any)?.__interceptorLogId
+        if (logId) {
+          const store = useInterceptorLogStore.getState()
+          const message = error.message || (error.response?.data?.message || 'Request failed')
+          store.rejectRequest(
+            logId,
+            message,
+            Date.now() - (new Date((config as any)?.__requestTime || 0).getTime() || Date.now()),
+            error.response?.status
+          )
+        }
+        return Promise.reject(error)
+      }
+    )
   }
-  return parts.join('&')
-}
 
-/**
- * Request body media-type editors (#715).
- *
- * Operations may declare one or more request body media types. The workbench
- * picks a matching editor and constructs the appropriate `BodyInit`:
- *  - `application/json` (and `+json`) → JSON editor → string body
- *  - `multipart/form-data` → key/value editor → `FormData`
- *  - `application/x-www-form-urlencoded` → key/value editor → `URLSearchParams`
- *  - binary (`application/octet-stream`, `image/*`, etc.) → file editor → `Blob`
- *  - `text/*` → plain text editor → string body
- *
- * Unsupported media types are surfaced explicitly so callers never silently
- * send malformed data.
- */
-export type BodyEditorKind = 'json' | 'form' | 'urlencoded' | 'binary' | 'text' | 'unsupported'
-
-export interface BodyEditorSelection {
-  kind: BodyEditorKind
-  /** The media type the editor was selected for */
-  mediaType: string
-  /** True when the media type is not supported by any editor */
-  unsupported: boolean
-  /** Human-readable reason when unsupported */
-  reason?: string
-}
-
-const isJsonMediaType = (mediaType: string): boolean => {
-  const base = mediaType.split(';')[0].trim().toLowerCase()
-  return base === 'application/json' || base.endsWith('+json')
-}
-
-const isBinaryMediaType = (mediaType: string): boolean => {
-  const base = mediaType.split(';')[0].trim().toLowerCase()
-  if (base === 'application/octet-stream') return true
-  if (base.startsWith('image/')) return true
-  if (base.startsWith('audio/')) return true
-  if (base.startsWith('video/')) return true
-  if (base === 'application/pdf') return true
-  if (base === 'application/zip') return true
-  return false
-}
-
-/**
- * Choose the editor kind for a single declared media type.
- */
-export function selectBodyEditor(mediaType: string): BodyEditorSelection {
-  const base = mediaType.split(';')[0].trim().toLowerCase()
-  if (isJsonMediaType(base)) {
-    return { kind: 'json', mediaType, unsupported: false }
+  setAuthToken(token: string): void {
+    this.authToken = token
+    if (token) {
+      this.client.defaults.headers.common['Authorization'] = `Bearer ${token}`
+    } else {
+      delete this.client.defaults.headers.common['Authorization']
+    }
   }
-  if (base === 'multipart/form-data') {
-    return { kind: 'form', mediaType, unsupported: false }
+
+  async getTransactions(
+    filters: TransactionFilters,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ data: Transaction[]; total: number }> {
+    const startTime = Date.now()
+    try {
+      const response = await this.client.get<{ data: Transaction[]; total: number }>(
+        '/transactions',
+        {
+          params: filters,
+          signal: options?.signal,
+        }
+      )
+      recordPerformanceMetric('api_get_transactions', Date.now() - startTime)
+      return response.data
+    } catch (error) {
+      recordPerformanceMetric('api_get_transactions_error', Date.now() - startTime)
+      throw error
+    }
   }
-  if (base === 'application/x-www-form-urlencoded') {
-    return { kind: 'urlencoded', mediaType, unsupported: false }
+
+  async getTransactionDetail(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<Transaction> {
+    const startTime = Date.now()
+    try {
+      const response = await this.client.get<Transaction>(`/transactions/${id}`, {
+        signal: options?.signal,
+      })
+      recordPerformanceMetric('api_get_transaction_detail', Date.now() - startTime)
+      return response.data
+    } catch (error) {
+      recordPerformanceMetric('api_get_transaction_detail_error', Date.now() - startTime)
+      throw error
+    }
   }
-  if (isBinaryMediaType(base)) {
-    return { kind: 'binary', mediaType, unsupported: false }
+
+  async getStatusHistory(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<StatusTransition[] | undefined> {
+    const response = await this.client.get<StatusTransition[]>(
+      `/transactions/${id}/status-history`,
+      { signal: options?.signal }
+    )
+    return response.data
+  }
+
+  async getTransactionAuditTrail(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<AuditEvent[]> {
+    const response = await this.client.get<AuditEvent[]>(
+      `/transactions/${id}/audit-trail`,
+      { signal: options?.signal }
+    )
+    return response.data
+  }
+
+  async getDuplicateTransactions(
+    id: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<DuplicateTransactionGroup[]> {
+    const response = await this.client.get<DuplicateTransactionGroup[]>(
+      `/transactions/${id}/duplicates`,
+      { signal: options?.signal }
+    )
+    return response.data
+  }
+
+  async markAsDuplicate(request: DuplicateMarkRequest): Promise<void> {
+    await this.client.post('/transactions/mark-duplicate', request)
+  }
+
+  async mergeTransactions(request: MergeTransactionsRequest): Promise<Transaction> {
+    const response = await this.client.post<Transaction>(
+      '/transactions/merge',
+      request
+    )
+    return response.data
+  }
+
+  async getNotifications(options?: { signal?: AbortSignal }): Promise<DashboardNotification[]> {
+    const response = await this.client.get<DashboardNotification[]>('/notifications', {
+      signal: options?.signal,
+    })
+    return response.data
+  }
+
+  async markNotificationAsRead(id: string): Promise<void> {
+    await this.client.patch(`/notifications/${id}/read`)
+  }
+
+  async getNotificationSettings(): Promise<NotificationSettings[]> {
+    const response = await this.client.get<NotificationSettings[]>('/notification-settings')
+    return response.data
+  }
+
+  async updateNotificationSettings(settings: NotificationSettings[]): Promise<void> {
+    await this.client.put('/notification-settings', { settings })
+  }
+
+  async getExportSchedules(): Promise<ExportSchedule[]> {
+    const response = await this.client.get<ExportSchedule[]>('/export-schedules')
+    return response.data
+  }
+
+  async createExportSchedule(schedule: CreateExportSchedule): Promise<ExportSchedule> {
+    const response = await this.client.post<ExportSchedule>('/export-schedules', schedule)
+    return response.data
   }
 
   async updateExportSchedule(
     id: string,
     schedule: Partial<CreateExportSchedule>
   ): Promise<ExportSchedule> {
-    const { data } = await this.cl
+    const response = await this.client.patch<ExportSchedule>(`/export-schedules/${id}`, schedule)
+    return response.data
+  }
 
-/* … truncated 1863 chars — edit only what you need near the top … */
+  async deleteExportSchedule(id: string): Promise<void> {
+    await this.client.delete(`/export-schedules/${id}`)
+  }
+
+  async getScheduledExports(scheduleId: string): Promise<ScheduledExport[]> {
+    const response = await this.client.get<ScheduledExport[]>(
+      `/export-schedules/${scheduleId}/exports`
+    )
+    return response.data
+  }
+
+  async downloadExport(exportId: string): Promise<Blob> {
+    const response = await this.client.get<Blob>(`/exports/${exportId}/download`, {
+      responseType: 'blob',
+    })
+    return response.data
+  }
+}
+
+// Singleton instance
+export const proxyPayAPI = new ProxyPayAPI()
