@@ -129,3 +129,47 @@ describe('transactionStore server totals', () => {
     )
   })
 })
+
+describe('transactionStore transaction ID validation', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useTransactionStore.setState({
+      detailLoading: false,
+      detailError: null,
+      selectedTransaction: null,
+    })
+  })
+
+  it.each([
+    '',
+    '   ',
+    'not-a-uuid',
+    '123e4567-e89b-12d3-a456',
+    '123e4567-e89b-42d3-a456-426614174000\n',
+  ])(
+    'rejects invalid transaction ID %j without making API requests',
+    async (id) => {
+      await useTransactionStore.getState().fetchTransactionDetail(id)
+
+      expect(proxyPayAPI.getTransactionDetail).not.toHaveBeenCalled()
+      expect(proxyPayAPI.getStatusHistory).not.toHaveBeenCalled()
+      expect(useTransactionStore.getState()).toMatchObject({
+        detailLoading: false,
+        detailError: 'Invalid transaction ID. Expected a UUID.',
+      })
+    },
+  )
+
+  it('fetches transaction details for a valid UUID', async () => {
+    const transaction = { id: '123e4567-e89b-42d3-a456-426614174000', statusHistory: [] }
+    vi.mocked(proxyPayAPI.getTransactionDetail).mockResolvedValueOnce(transaction as never)
+
+    await useTransactionStore.getState().fetchTransactionDetail(transaction.id)
+
+    expect(proxyPayAPI.getTransactionDetail).toHaveBeenCalledWith(
+      transaction.id,
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(useTransactionStore.getState().selectedTransaction).toEqual(transaction)
+  })
+})
