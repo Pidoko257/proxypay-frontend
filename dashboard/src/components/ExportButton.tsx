@@ -1,27 +1,30 @@
 import React, { useState } from 'react'
-import { CalendarClock, Download, Loader } from 'lucide-react'
+import { CalendarClock, Download, FileText, Loader, X } from 'lucide-react'
 import { useTransactionStore } from '../stores/transactionStore'
 import { proxyPayAPI } from '../services/api'
 import { CSVExporter } from '../services/csv'
-import { printTransactionReport } from '../services/print'
+import { 
+  printTransactionReport, 
+  printTransactionReportAsync,
+  cancelReportGeneration,
+  isReportGenerationInProgress 
+} from '../services/print'
 import '../styles/ExportButton.css'
 import { canAccess } from '../auth/access'
 import { ExportScheduleDialog } from './ExportScheduleDialog'
 
 export const ExportButton: React.FC = () => {
   const { transactions, filters } = useTransactionStore()
-  const setCompletionNotification = useExportScheduleStore(
-    (state) => state.setCompletionNotification
-  )
-  const { success: toastSuccess, error: toastError, warning: toastWarning } = useToastStore()
   const [exporting, setExporting] = useState(false)
   const [progress, setProgress] = useState(0)
   const [includeAudit, setIncludeAudit] = useState(false)
-  const [platform, setPlatform] = useState<AccountingPlatform>('generic')
   const [showOptions, setShowOptions] = useState(false)
   const [scheduledFor, setScheduledFor] = useState('')
   const [scheduling, setScheduling] = useState(false)
   const [scheduleDialogOpen, setScheduleDialogOpen] = useState(false)
+  const [reportGenerating, setReportGenerating] = useState(false)
+  const [reportProgress, setReportProgress] = useState(0)
+  const [exportAnnouncement, setExportAnnouncement] = useState('')
 
   if (!canAccess('transaction-export')) {
     return null
@@ -29,7 +32,7 @@ export const ExportButton: React.FC = () => {
 
   const handleExport = async () => {
     if (transactions.length === 0) {
-      toastWarning('No transactions to export')
+      alert('No transactions to export')
       return
     }
 
@@ -60,7 +63,7 @@ export const ExportButton: React.FC = () => {
       setProgress(100)
       setExportAnnouncement(`Export complete: ${totalRows} transactions downloaded.`)
       setShowOptions(false)
-      toastSuccess(`Exported ${transactions.length} transaction${transactions.length !== 1 ? 's' : ''} successfully`)
+      alert(`Exported ${transactions.length} transaction${transactions.length !== 1 ? 's' : ''} successfully`)
 
       setTimeout(() => {
         setExporting(false)
@@ -68,10 +71,56 @@ export const ExportButton: React.FC = () => {
       }, 1500)
     } catch (error) {
       console.error('Export failed:', error)
-      toastError('Failed to export transactions. Please try again.')
+      alert('Failed to export transactions. Please try again.')
       setExporting(false)
       setProgress(0)
     }
+  }
+
+  const handleReport = async () => {
+    if (transactions.length === 0) {
+      alert('No transactions available for a report')
+      return
+    }
+
+    setReportGenerating(true)
+    setReportProgress(0)
+    setExportAnnouncement('Generating transaction report...')
+
+    try {
+      await printTransactionReportAsync(
+        transactions,
+        (progress) => {
+          setReportProgress(progress)
+          setExportAnnouncement(`Generating report: ${Math.round(progress)}% complete`)
+        },
+        30000 // 30 second timeout
+      )
+      setReportProgress(100)
+      setExportAnnouncement('Report generated successfully')
+      setShowOptions(false)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setExportAnnouncement('Report generation cancelled')
+      } else {
+        console.error('Report generation failed:', error)
+        setExportAnnouncement(`Report generation failed: ${error instanceof Error ? error.message : 'Unknown error'}`)
+        alert('Failed to generate report. Please try again.')
+      }
+    } finally {
+      setReportGenerating(false)
+      setTimeout(() => {
+        setReportProgress(0)
+        setExportAnnouncement('')
+      }, 2000)
+    }
+  }
+
+  const handleCancelReport = () => {
+    cancelReportGeneration()
+    setReportGenerating(false)
+    setReportProgress(0)
+    setExportAnnouncement('Report generation cancelled')
   }
 
   const handleSchedule = async () => {
@@ -111,51 +160,10 @@ export const ExportButton: React.FC = () => {
   return (
     <>
       <div className="export-container">
-        {completionMessage && (
-          <div className="export-completion-notice" role="status">
-            <span>{completionMessage}</span>
-            {completionUrlWarning && (
-              <span role="alert">The notification link was blocked because it is not a safe HTTPS URL.</span>
-            )}
-            {completionUrl && (
-              <button
-                type="button"
-                onClick={() => {
-                  const trustedDomains = (import.meta.env.VITE_TRUSTED_REDIRECT_DOMAINS || '')
-                    .split(',')
-                    .map((domain: string) => domain.trim())
-                    .filter(Boolean)
-                  const validatedUrl = validateExternalUrl(
-                    completionUrl,
-                    window.location.origin,
-                    trustedDomains
-                  )
-                  if (!validatedUrl) return
-                  const isExternal = validatedUrl.url.origin !== window.location.origin
-                  if (
-                    isExternal &&
-                    !window.confirm(
-                      validatedUrl.trusted
-                        ? `Open the trusted external destination ${validatedUrl.url.host}?`
-                        : `This destination is not in the trusted allowlist (${validatedUrl.url.host}). Continue?`
-                    )
-                  ) return
-                  console.info('[security-audit] External redirect approved', {
-                    host: validatedUrl.url.host,
-                    timestamp: new Date().toISOString(),
-                  })
-                  window.open(validatedUrl.url.href, '_blank', 'noopener,noreferrer')
-                }}
-              >
-                Open export link
-              </button>
-            )}
-          </div>
-        )}
         <button
           className={`export-button ${exporting ? 'loading' : ''}`}
           onClick={() => (exporting ? null : setShowOptions(!showOptions))}
-          disabled={exporting}
+          disabled={exporting || reportGenerating}
           aria-haspopup="true"
           aria-expanded={showOptions}
         >
@@ -185,11 +193,48 @@ export const ExportButton: React.FC = () => {
           </div>
         )}
 
+        {reportGenerating && (
+          <div className="report-generation-modal">
+            <div className="report-generation-dialog">
+              <div className="report-header">
+                <h3>Generating Transaction Report</h3>
+                <button
+                  className="close-button"
+                  onClick={handleCancelReport}
+                  aria-label="Cancel report generation"
+                  title="Cancel"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div
+                className="progress-bar"
+                role="progressbar"
+                aria-label="Report generation progress"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.round(reportProgress)}
+              >
+                <div className="progress-fill" style={{ width: `${reportProgress}%` }} />
+              </div>
+              <p className="progress-text">
+                {Math.round(reportProgress)}% complete
+              </p>
+              <button
+                className="cancel-button"
+                onClick={handleCancelReport}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {exportAnnouncement}
         </div>
 
-        {showOptions && !exporting && (
+        {showOptions && !exporting && !reportGenerating && (
           <div className="export-options" role="group" aria-label="Export options">
             <label className="option-item">
               <input
@@ -199,86 +244,78 @@ export const ExportButton: React.FC = () => {
               />
               <span>Include Audit Trail</span>
             </label>
-          )}
 
-          <div className="option-info">
-            <p>
-              <strong>{transactions.length}</strong> transaction
-              {transactions.length !== 1 ? 's' : ''} will be exported
-            </p>
-            {platform !== 'generic' && (
-              <p className="format-help">
-                Formatted for import into {platform === 'quickbooks' ? 'QuickBooks Online' : 'Xero'}.
-              </p>
-            )}
-            {transactions.length > 10000 && (
-              <p className="warning">
-                Progress will be shown for large exports
+            <div className="option-info">
+              <p>
+                <strong>{transactions.length}</strong> transaction
+                {transactions.length !== 1 ? 's' : ''} will be exported
               </p>
               {transactions.length > 10000 && (
-                <p className="warning">Progress will be shown for large exports</p>
+                <p className="warning">
+                  Progress will be shown for large exports
+                </p>
               )}
             </div>
 
-          <button className="action-button primary" onClick={handleExport}>
-            Download {platform === 'generic' ? 'CSV' : 'import file'}
-          </button>
+            <button className="action-button primary" onClick={handleExport} disabled={exporting}>
+              Download CSV
+            </button>
 
-          <button className="action-button report" onClick={handleReport}>
-            <FileText size={16} />
-            Print / Save PDF Report
-          </button>
+            <button className="action-button report" onClick={handleReport} disabled={reportGenerating}>
+              <FileText size={16} />
+              Print / Save PDF Report
+            </button>
 
-          <label className="schedule-field">
-            <span>Notify me when ready</span>
-            <input
-              type="datetime-local"
-              value={scheduledFor}
-              min={new Date().toISOString().slice(0, 16)}
-              onChange={(event) => setScheduledFor(event.target.value)}
-              disabled={scheduling}
-            />
-          </label>
-          <button
-            className="action-button schedule"
-            onClick={handleSchedule}
-            disabled={scheduling || !scheduledFor}
-          >
-            <CalendarClock size={16} />
-            {scheduling ? 'Scheduling...' : 'Schedule Export'}
-          </button>
-
-          <button
-            className="action-button secondary"
-            onClick={() => setShowOptions(false)}
-          >
-            Cancel
-          </button>
-
-          {canAccess('transaction-export') && (
+            <label className="schedule-field">
+              <span>Notify me when ready</span>
+              <input
+                type="datetime-local"
+                value={scheduledFor}
+                min={new Date().toISOString().slice(0, 16)}
+                onChange={(event) => setScheduledFor(event.target.value)}
+                disabled={scheduling}
+              />
+            </label>
             <button
-              className="action-button secondary"
-              onClick={() => {
-                setShowOptions(false)
-                setScheduleDialogOpen(true)
-              }}
+              className="action-button schedule"
+              onClick={handleSchedule}
+              disabled={scheduling || !scheduledFor}
             >
               <CalendarClock size={16} />
-              Manage scheduled exports
+              {scheduling ? 'Scheduling...' : 'Schedule Export'}
             </button>
-          )}
-        </div>
-      )}
-    </div>
 
-    {canAccess('transaction-export') && (
-      <ExportScheduleDialog
-        isOpen={scheduleDialogOpen}
-        onClose={() => setScheduleDialogOpen(false)}
-        filters={filters}
-        includeAuditTrail={includeAudit}
-      />
-    )}
+            <button
+              className="action-button secondary"
+              onClick={() => setShowOptions(false)}
+            >
+              Cancel
+            </button>
+
+            {canAccess('transaction-export') && (
+              <button
+                className="action-button secondary"
+                onClick={() => {
+                  setShowOptions(false)
+                  setScheduleDialogOpen(true)
+                }}
+              >
+                <CalendarClock size={16} />
+                Manage scheduled exports
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {canAccess('transaction-export') && (
+        <ExportScheduleDialog
+          isOpen={scheduleDialogOpen}
+          onClose={() => setScheduleDialogOpen(false)}
+          filters={filters}
+          includeAuditTrail={includeAudit}
+        />
+      )}
     </>
   )
 }
