@@ -33,6 +33,8 @@ export interface RetryOperation {
 export interface RetryConfig {
   maxAttempts?: number
   initialDelayMs?: number
+  /** Jitter factor as a decimal (0.0 to 1.0). Default 0.1 (10% variance). */
+  jitterFactor?: number
   /**
    * Explicit interceptor log entry id to tag retry attempts against (#869).
    * Threaded through from the API layer instead of searching by label.
@@ -62,12 +64,14 @@ interface RetryStore {
   operations: RetryOperation[]
 
   /**
-   * Enqueue a retry for an operation and execute it with exponential back-off.
+   * Enqueue a retry for an operation and execute it with exponential back-off and jitter.
    * Returns a promise that resolves/rejects with the final outcome.
+   *
+   * Delay formula: baseDelay × 2^(attempt - 1) × (1 + jitterFactor × random[0, 1])
    *
    * @param label  Human-readable description for the UI.
    * @param fn     The async operation to retry.
-   * @param config Retry configuration options.
+   * @param config Retry configuration options (maxAttempts, initialDelayMs, jitterFactor).
    * @returns      The operation id (for potential later cancellation) and the result promise.
    */
   enqueue: <T>(
@@ -101,6 +105,7 @@ export const useRetryStore = create<RetryStore>((set, get) => ({
     const id = generateId()
     const maxAttempts = Math.max(1, config.maxAttempts ?? 3)
     const initialDelayMs = Math.max(0, config.initialDelayMs ?? 1000)
+    const jitterFactor = Math.max(0, Math.min(1, config.jitterFactor ?? 0.1))
     const logEntryId = config.logEntryId
     const controller = new AbortController()
     abortControllers.set(id, controller)
@@ -171,8 +176,11 @@ export const useRetryStore = create<RetryStore>((set, get) => ({
             throw err
           }
 
-          // Exponential back-off between retries
-          const backoff = initialDelayMs * 2 ** (attempt - 1)
+          // Exponential back-off with jitter between retries
+          // delay = baseDelay × 2^(attempt - 1) × (1 + jitter × random[0, 1])
+          const baseBackoff = initialDelayMs * 2 ** (attempt - 1)
+          const jitterVariance = 1 + jitterFactor * Math.random()
+          const backoff = Math.round(baseBackoff * jitterVariance)
           await delay(backoff, controller.signal)
         }
       }
