@@ -13,6 +13,7 @@ import { DateRangePicker, DateRange, matchesDateRange } from './DateRangePicker'
 import { StatusFilter, TransactionStatus, matchesStatus } from './StatusFilter'
 import { TransactionRowPreview } from './TransactionRowPreview'
 import { usePreviewState } from '../hooks/usePreviewState'
+import { validateAndFormatDate } from '../utils/dateValidation'
 import '../styles/TransactionsTable.css'
 
 interface SortState {
@@ -239,8 +240,8 @@ const TransactionsTableInner: React.FC<{
     try {
       await fetchTransactions({
         search: searchQuery || undefined,
-        startDate: dateRange.startDate || undefined,
-        endDate: dateRange.endDate || undefined,
+        startDate: validateAndFormatDate(dateRange.startDate),
+        endDate: validateAndFormatDate(dateRange.endDate),
         statuses: selectedStatuses.length ? selectedStatuses : undefined,
         providers: selectedProviders.length ? selectedProviders : undefined,
       })
