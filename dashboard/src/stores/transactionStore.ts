@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { Transaction, TransactionFilters, proxyPayAPI } from '../services/api'
 import { showRetryToast } from '../components/RetryToast'
+import { validateDateRange } from '../utils/dateValidation'
 
 interface TransactionStore {
   transactions: Transaction[]
@@ -103,6 +104,20 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
   filters: loadPersistedFilters(),
 
   fetchTransactions: async (filters: TransactionFilters) => {
+    // Validate date filters before making the API call
+    let validatedFilters = filters
+    if (filters.startDate || filters.endDate) {
+      try {
+        const validatedDates = validateDateRange(filters.startDate, filters.endDate)
+        validatedFilters = { ...filters, ...validatedDates }
+      } catch (error) {
+        console.error('Date validation error in fetchTransactions:', error instanceof Error ? error.message : error)
+        // If validation fails, exclude the invalid dates
+        const { startDate, endDate, ...restFilters } = filters
+        validatedFilters = restFilters as TransactionFilters
+      }
+    }
+
     listAbortController?.abort()
     const controller = new AbortController()
     listAbortController = controller
@@ -114,12 +129,12 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
           f: TransactionFilters,
           opts?: { signal?: AbortSignal }
         ) => Promise<{ data: Transaction[]; total: number }>
-      )(filters, { signal: controller.signal })
+      )(validatedFilters, { signal: controller.signal })
       if (requestId !== latestListRequest || controller.signal.aborted) return
       set({
         transactions: result.data,
         total: result.total,
-        filters,
+        filters: validatedFilters,
         loading: false,
       })
     } catch (error) {
@@ -138,12 +153,12 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
       showRetryToast({
         message: 'Failed to load transactions.',
         label: 'GET /transactions',
-        onRetry: () => proxyPayAPI.getTransactions(filters),
+        onRetry: () => proxyPayAPI.getTransactions(validatedFilters),
         onSuccess: (result) => {
           set({
             transactions: result.data,
             total: result.total,
-            filters,
+            filters: validatedFilters,
             loading: false,
             error: null,
           })
@@ -272,16 +287,35 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
 
   setFilters: (newFilters: Partial<TransactionFilters>) => {
     set((state) => {
+      // Validate and normalize date filters before storing
+      let validatedFilters = { ...newFilters }
+      if ('startDate' in newFilters || 'endDate' in newFilters) {
+        try {
+          const validatedDates = validateDateRange(
+            newFilters.startDate,
+            newFilters.endDate
+          )
+          validatedFilters = { ...validatedFilters, ...validatedDates }
+        } catch (error) {
+          // Log validation error but don't break the flow
+          console.error('Date validation error:', error instanceof Error ? error.message : error)
+          // If validation fails, remove the invalid dates from the update
+          validatedFilters = { ...validatedFilters }
+          delete validatedFilters.startDate
+          delete validatedFilters.endDate
+        }
+      }
+
       const filterChanged = paginationResetKeys.some(
-        (key) => key in newFilters && newFilters[key] !== state.filters[key]
+        (key) => key in validatedFilters && validatedFilters[key] !== state.filters[key]
       )
 
       // Reset to the first page when a meaningful filter changes, unless the
       // caller explicitly provides an offset (e.g. pagination navigation).
       const offset =
-        newFilters.offset ?? (filterChanged ? 0 : state.filters.offset)
+        validatedFilters.offset ?? (filterChanged ? 0 : state.filters.offset)
 
-      const updatedFilters = { ...state.filters, ...newFilters, offset }
+      const updatedFilters = { ...state.filters, ...validatedFilters, offset }
       savePersistedFilters(updatedFilters)
       return {
         filters: updatedFilters,
