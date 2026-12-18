@@ -1,6 +1,9 @@
 import { format } from 'date-fns'
 import { Transaction } from './api'
 
+// Report generation state management
+let reportGenerationAbortController: AbortController | null = null
+
 const currency = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
@@ -101,6 +104,140 @@ export const printTransactionReceipt = (transaction: Transaction): void => {
     ${transaction.failureReason ? `<p><strong>Failure reason:</strong> ${value(transaction.failureReason)}</p>` : ''}
     <div class="footer">This receipt was generated from the ProxyPay transaction dashboard.</div>`,
   )
+}
+
+export const cancelReportGeneration = (): void => {
+  if (reportGenerationAbortController) {
+    reportGenerationAbortController.abort()
+    reportGenerationAbortController = null
+  }
+}
+
+export const isReportGenerationInProgress = (): boolean => {
+  return reportGenerationAbortController !== null
+}
+
+/**
+ * Generate and print a transaction report with progress tracking and timeout
+ * @param transactions - Array of transactions to include in report
+ * @param onProgress - Callback to track progress (0-100)
+ * @param timeoutMs - Timeout in milliseconds (default: 30000)
+ */
+export const printTransactionReportAsync = async (
+  transactions: Transaction[],
+  onProgress?: (progress: number) => void,
+  timeoutMs: number = 30000,
+): Promise<void> => {
+  if (transactions.length === 0) {
+    throw new Error('No transactions available for a report.')
+  }
+
+  // Cancel any existing report generation
+  cancelReportGeneration()
+
+  reportGenerationAbortController = new AbortController()
+  const signal = reportGenerationAbortController.signal
+
+  try {
+    // Wrap in a promise that respects the timeout
+    const reportPromise = new Promise<void>((resolve, reject) => {
+      // Check for cancellation before starting
+      if (signal.aborted) {
+        reject(new DOMException('Report generation cancelled', 'AbortError'))
+        return
+      }
+
+      onProgress?.(10)
+
+      // Build report asynchronously to avoid blocking the main thread
+      setTimeout(() => {
+        if (signal.aborted) {
+          reject(new DOMException('Report generation cancelled', 'AbortError'))
+          return
+        }
+
+        try {
+          const settled = transactions.filter((transaction) => transaction.status === 'settled')
+          const totalAmount = transactions.reduce((sum, transaction) => sum + transaction.amount, 0)
+          const totalFees = transactions.reduce((sum, transaction) => sum + transaction.fee, 0)
+
+          onProgress?.(30)
+
+          // Build rows incrementally to allow cancellation
+          const rows: string[] = []
+          const rowsPerBatch = Math.max(10, Math.floor(transactions.length / 10))
+
+          for (let i = 0; i < transactions.length; i++) {
+            if (signal.aborted) {
+              reject(new DOMException('Report generation cancelled', 'AbortError'))
+              return
+            }
+
+            const transaction = transactions[i]
+            rows.push(`<tr>
+    <td class="mono">${value(transaction.reference)}</td>
+    <td>${date(transaction.timestamp)}</td>
+    <td><span class="status status-${value(transaction.status)}">${value(transaction.status)}</span></td>
+    <td>${value(transaction.provider.toUpperCase())}</td>
+    <td class="amount">${currency.format(transaction.amount)}</td>
+    <td class="amount">${currency.format(transaction.fee)}</td>
+  </tr>`)
+
+            // Update progress periodically
+            if (i % rowsPerBatch === 0) {
+              const progress = 30 + (i / transactions.length) * 60
+              onProgress?.(Math.min(progress, 90))
+            }
+          }
+
+          onProgress?.(90)
+
+          if (signal.aborted) {
+            reject(new DOMException('Report generation cancelled', 'AbortError'))
+            return
+          }
+
+          const rowsHtml = rows.join('')
+
+          openPrintWindow(
+            'ProxyPay Transaction Report',
+            `<div class="header">
+      <div><h1>ProxyPay</h1><p class="muted">Transaction Report</p></div>
+      <div class="muted">Generated ${date(new Date().toISOString())}</div>
+    </div>
+    <div class="summary">
+      <div class="summary-card">Transactions<strong>${transactions.length}</strong></div>
+      <div class="summary-card">Settled<strong>${settled.length}</strong></div>
+      <div class="summary-card">Total amount<strong>${currency.format(totalAmount)}</strong></div>
+    </div>
+    <p class="muted">Total fees: ${currency.format(totalFees)}</p>
+    <table><thead><tr><th>Reference</th><th>Date</th><th>Status</th><th>Provider</th><th class="amount">Amount</th><th class="amount">Fees</th></tr></thead>
+    <tbody>${rowsHtml}</tbody></table>
+    <div class="footer">This report includes the transactions currently loaded in the dashboard.</div>`,
+          )
+
+          onProgress?.(100)
+          resolve()
+        } catch (error) {
+          reject(error)
+        }
+      }, 0)
+    })
+
+    // Create a timeout promise
+    const timeoutPromise = new Promise<void>((_, reject) => {
+      setTimeout(() => {
+        reject(new Error(`Report generation timed out after ${timeoutMs}ms`))
+      }, timeoutMs)
+    })
+
+    // Race against timeout
+    await Promise.race([reportPromise, timeoutPromise])
+  } catch (error) {
+    // Clear abort controller on completion
+    reportGenerationAbortController = null
+    throw error
+  }
 }
 
 export const printTransactionReport = (transactions: Transaction[]): void => {
