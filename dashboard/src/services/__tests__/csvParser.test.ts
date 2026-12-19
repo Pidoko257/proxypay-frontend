@@ -121,4 +121,103 @@ REF002,200.50,pending,2024-01-02`
     const result = parseExternalCSV(baseCSV)
     expect(result.totalRows).toBe(2)
   })
+
+  // Edge cases that may expose issues with custom parsing
+  it('handles quoted field with comma at start', () => {
+    const csv = `reference,amount\n"REF,001",100.00`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].reference).toBe('REF,001')
+    expect(result.records[0].amount).toBe(100)
+  })
+
+  it('handles multiple consecutive commas inside quotes', () => {
+    const csv = `reference,amount\n"REF,,,001",100.00`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].reference).toBe('REF,,,001')
+  })
+
+  it('handles newline inside quoted field', () => {
+    const csv = `reference,amount\n"REF\n001",100.00`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].reference).toBe('REF\n001')
+  })
+
+  it('handles quote immediately after comma', () => {
+    const csv = `reference,amount,note\nREF001,100.00,"note value"`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].raw.note).toBe('note value')
+  })
+
+  it('handles unquoted field followed by quoted', () => {
+    const csv = `reference,amount\nREF001,"100.00"`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].amount).toBe(100)
+  })
+
+  it('handles whitespace around headers', () => {
+    const csv = `reference , amount , status\nREF001,100.00,settled`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].reference).toBe('REF001')
+  })
+
+  it('handles escaped quotes with adjacent comma', () => {
+    const csv = `reference,amount,note\n"REF001",100,"say ""hi"", okay"`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].raw.note).toBe('say "hi", okay')
+  })
+
+  it('handles fields with only whitespace', () => {
+    const csv = `reference,amount,note\nREF001,100.00,"   "`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].raw.note).toBe('')
+  })
+
+  it('handles trailing and leading spaces in quoted fields', () => {
+    const csv = `reference,amount\n"  REF001  ",100.00`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].reference).toBe('REF001')
+  })
+
+  it('handles CRLF line endings with quoted multiline fields', () => {
+    const csv = 'reference,amount,note\r\n"REF001",100,"line1\r\nline2"'
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    // PapaParse preserves line endings as-is
+    expect(result.records[0].raw.note).toContain('line1')
+    expect(result.records[0].raw.note).toContain('line2')
+  })
+
+  it('handles amounts with various currency formats', () => {
+    const csv = `reference,amount\nREF001,"$1,234.56"\nREF002,"€999.99"\nREF003,"£50.00"`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(3)
+    expect(result.records[0].amount).toBe(1234.56)
+    expect(result.records[1].amount).toBe(999.99)
+    expect(result.records[2].amount).toBe(50)
+  })
+
+  it('handles consecutive quoted fields', () => {
+    const csv = `reference,amount,status,note\n"REF001",100,"pending","urgent"`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].reference).toBe('REF001')
+    expect(result.records[0].status).toBe('pending')
+    expect(result.records[0].raw.note).toBe('urgent')
+  })
+
+  it('handles quoted field with trailing quote followed by comma', () => {
+    const csv = `reference,amount,note\nREF001,100.00,"test""note"`
+    const result = parseExternalCSV(csv)
+    expect(result.records).toHaveLength(1)
+    expect(result.records[0].raw.note).toBe('test"note')
+  })
 })
