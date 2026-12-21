@@ -65,3 +65,14 @@ export function matchesTransactionQuery(transaction: Transaction, query: string)
 export function filterTransactions(transactions: Transaction[], query: string): Transaction[] {
   return transactions.filter((transaction) => matchesTransactionQuery(transaction, query));
 }
+
+
+export function escapeSearchRegex(input: string): string {
+  return input.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function buildSafeSearchRegex(input: string): RegExp | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  return new RegExp(escapeSearchRegex(trimmed), 'i');
+}
