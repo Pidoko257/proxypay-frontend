@@ -4,8 +4,13 @@ export interface PrintOptions {
 }
 
 /**
- * Opens a new window, writes the provided HTML content into it, and triggers
- * the browser print dialog.
+ * Opens a new window, writes the provided content into it as plain text,
+ * and triggers the browser print dialog.
+ *
+ * Content is assigned via textContent, never innerHTML: callers pass
+ * API-derived strings, and rendering them as HTML would be an XSS sink.
+ * Callers that need formatted print output should build it with escaped
+ * values (see services/print.ts) instead of passing raw HTML here.
  */
 export function openPrintWindow(
   content: string,
@@ -34,7 +39,8 @@ export function openPrintWindow(
     (doc.head ?? doc.documentElement).appendChild(styleElement);
   }
 
-  doc.body.innerHTML = content;
+  doc.body.textContent = content;
+  doc.body.style.whiteSpace = 'pre-wrap';
 
   printWindow.focus();
   printWindow.print();
