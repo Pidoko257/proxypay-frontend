@@ -1,20 +1,29 @@
 /**
  * retryWithExponentialBackoff — Issue #600
  *
- * Generic exponential-backoff retry helper.
+ * Generic exponential-backoff retry helper with jitter to prevent thundering herd.
  *
  * Features
  * ─────────
  * • Configurable max attempts (default 3).
  * • Configurable initial delay (default 1 s), doubles on each attempt.
+ * • Jitter factor (default 0.1 = 10%) prevents thundering herd on backend.
  * • onRetry callback for logging / UI feedback on each failed attempt.
  * • Cancellation via AbortSignal.
  * • Custom delay function (useful in tests).
+ *
+ * Delay Formula
+ * ──────────────
+ * delay = baseDelay × 2^(attempt - 1) × (1 + jitter × random[0, 1])
+ *
+ * Where jitter defaults to 0.1, so max delay variance is ±10%.
  */
 
 export interface RetryOptions {
   maxAttempts?: number;
   initialDelayMs?: number;
+  /** Jitter factor as a decimal (0.0 to 1.0). Default 0.1 (10% variance). */
+  jitterFactor?: number;
   /** Called after each failed attempt (before the next retry is scheduled). */
   onRetry?: (error: unknown, attempt: number, delayMs: number) => void;
   /** Inject a custom delay function (for testing). */
@@ -29,6 +38,7 @@ export async function retryWithExponentialBackoff<T>(
 ): Promise<T> {
   const maxAttempts = Math.max(1, options.maxAttempts ?? 3);
   const initialDelayMs = Math.max(0, options.initialDelayMs ?? 1000);
+  const jitterFactor = Math.max(0, Math.min(1, options.jitterFactor ?? 0.1));
   const delay =
     options.delay ??
     ((delayMs: number) =>
@@ -56,7 +66,13 @@ export async function retryWithExponentialBackoff<T>(
 
       if (attempt === maxAttempts) throw error;
 
-      const delayMs = initialDelayMs * 2 ** (attempt - 1);
+      // Exponential backoff: baseDelay × 2^(attempt - 1)
+      const baseDelayMs = initialDelayMs * 2 ** (attempt - 1);
+      
+      // Add jitter: multiply by (1 + jitterFactor × random[0, 1])
+      const jitterVariance = 1 + jitterFactor * Math.random();
+      const delayMs = Math.round(baseDelayMs * jitterVariance);
+      
       options.onRetry?.(error, attempt, delayMs);
       await delay(delayMs);
     }
