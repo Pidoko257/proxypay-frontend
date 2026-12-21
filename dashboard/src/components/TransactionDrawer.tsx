@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import { ExternalLink, Printer, X, ChevronDown, ChevronRight } from 'lucide-react'
 import { Transaction } from '../services/api'
 import { printTransactionReceipt } from '../services/print'
+import { safeClassToken, sanitizeApiText } from '../utils/sanitize'
 import '../styles/TransactionDrawer.css'
 import { logger } from '../utils/logger'
 
@@ -76,13 +77,13 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
     {
       label: 'Status',
       value: (
-        <span className={`status-badge status-${transaction.status}`}>
-          {transaction.status}
+        <span className={`status-badge status-${safeClassToken(transaction.status)}`}>
+          {sanitizeApiText(transaction.status)}
         </span>
       ),
     },
-    { label: 'Provider', value: transaction.provider.toUpperCase() },
-    { label: 'Reference', value: transaction.reference },
+    { label: 'Provider', value: sanitizeApiText(transaction.provider).toUpperCase() },
+    { label: 'Reference', value: sanitizeApiText(transaction.reference) },
     {
       label: 'Created',
       value: format(new Date(transaction.timestamp), 'PPpp'),
@@ -148,7 +149,7 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
             </>
           ) : error ? (
             <div className="drawer-error" role="alert">
-              {error}
+              {sanitizeApiText(error)}
             </div>
           ) : (
             <>
@@ -171,21 +172,21 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
             <div className="detail-grid">
               <div className="detail-item">
                 <label>Transaction ID</label>
-                <code className="monospace">{transaction.id}</code>
+                <code className="monospace">{sanitizeApiText(transaction.id)}</code>
               </div>
               <div className="detail-item">
                 <label>Reference</label>
-                <p>{transaction.reference}</p>
+                <p>{sanitizeApiText(transaction.reference)}</p>
               </div>
               <div className="detail-item">
                 <label>Status</label>
-                <span className={`status-badge status-${transaction.status}`}>
-                  {transaction.status}
+                <span className={`status-badge status-${safeClassToken(transaction.status)}`}>
+                  {sanitizeApiText(transaction.status)}
                 </span>
               </div>
               <div className="detail-item">
                 <label>Provider</label>
-                <p>{transaction.provider.toUpperCase()}</p>
+                <p>{sanitizeApiText(transaction.provider).toUpperCase()}</p>
               </div>
             </div>
           </section>
@@ -197,12 +198,12 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
               <div className="detail-item">
                 <label>Stellar Transaction Hash</label>
                 <code className="monospace stellar-hash">
-                  {transaction.stellarHash}
+                  {sanitizeApiText(transaction.stellarHash)}
                 </code>
               </div>
               <div className="detail-item">
                 <label>Mobile Money Reference</label>
-                <code className="monospace">{transaction.mobileMoneyReference}</code>
+                <code className="monospace">{sanitizeApiText(transaction.mobileMoneyReference)}</code>
               </div>
             </div>
           </section>
@@ -289,8 +290,8 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
                 <div className="headers-list">
                   {sortedHeaders.map(([key, value]) => (
                     <div key={key} className="header-row">
-                      <span className="header-key">{key}</span>
-                      <code className="monospace header-value">{String(value)}</code>
+                      <span className="header-key">{sanitizeApiText(key)}</span>
+                      <code className="monospace header-value">{sanitizeApiText(value)}</code>
                     </div>
                   ))}
                 </div>
@@ -311,9 +312,11 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
               </button>
               {bodyExpanded && (
                 <pre className="monospace body-content">
-                  {typeof transaction.body === 'string'
-                    ? transaction.body
-                    : JSON.stringify(transaction.body, null, 2)}
+                  {sanitizeApiText(
+                    typeof transaction.body === 'string'
+                      ? transaction.body
+                      : JSON.stringify(transaction.body, null, 2)
+                  )}
                 </pre>
               )}
             </section>

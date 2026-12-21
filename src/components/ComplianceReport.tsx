@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { escapeHtml } from '../utils/sanitize';
 
 const STORAGE_KEY = 'proxypay_compliance_config';
 const brand = '#2e8555';
@@ -97,23 +98,23 @@ function statusColor(status: Transaction['status']): string {
   }
 }
 
-function buildReportHTML(config: ReportConfig, reportId: string): string {
+export function buildReportHTML(config: ReportConfig, reportId: string): string {
   const passCount = config.controls.filter((c) => c.passed).length;
   const totalCount = config.controls.length;
 
   const txRows = SAMPLE_TRANSACTIONS.map((tx) => `
     <tr>
-      <td>${tx.id}</td>
-      <td>${tx.date}</td>
+      <td>${escapeHtml(tx.id)}</td>
+      <td>${escapeHtml(tx.date)}</td>
       <td style="text-align:right">${tx.amount.toFixed(2)}</td>
-      <td>${tx.currency}</td>
-      <td><span style="color:${statusColor(tx.status)};font-weight:700">${tx.status}</span></td>
-      <td>${tx.counterparty}</td>
+      <td>${escapeHtml(tx.currency)}</td>
+      <td><span style="color:${statusColor(tx.status)};font-weight:700">${escapeHtml(tx.status)}</span></td>
+      <td>${escapeHtml(tx.counterparty)}</td>
     </tr>`).join('');
 
   const controlRows = config.controls.map((c) => `
     <tr>
-      <td>${c.name}</td>
+      <td>${escapeHtml(c.name)}</td>
       <td style="text-align:center">
         <span style="display:inline-block;padding:2px 10px;border-radius:12px;font-size:12px;font-weight:700;color:#fff;background:${c.passed ? '#27ae60' : '#e74c3c'}">
           ${c.passed ? 'PASS' : 'FAIL'}
@@ -123,8 +124,8 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
 
   const customHtml = config.customSections.map((s) => `
     <div class="section">
-      <h2>${s.title || 'Untitled Section'}</h2>
-      <p style="white-space:pre-wrap">${s.content || '(No content)'}</p>
+      <h2>${escapeHtml(s.title || 'Untitled Section')}</h2>
+      <p style="white-space:pre-wrap">${escapeHtml(s.content || '(No content)')}</p>
     </div>`).join('');
 
   return `<!DOCTYPE html>
@@ -132,7 +133,7 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width,initial-scale=1"/>
-  <title>ProxyPay Compliance Report — ${reportId}</title>
+  <title>ProxyPay Compliance Report — ${escapeHtml(reportId)}</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; color: #1c1e21; background: #fff; font-size: 14px; line-height: 1.5; }
@@ -163,9 +164,9 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
     <header>
       <h1>ProxyPay Compliance Report</h1>
       <div class="meta-grid">
-        <div><span>Organization: </span><strong>${config.orgName || 'N/A'}</strong></div>
-        <div><span>Report ID: </span><strong>${reportId}</strong></div>
-        <div><span>Period: </span><strong>${config.dateFrom || 'N/A'} — ${config.dateTo || 'N/A'}</strong></div>
+        <div><span>Organization: </span><strong>${escapeHtml(config.orgName || 'N/A')}</strong></div>
+        <div><span>Report ID: </span><strong>${escapeHtml(reportId)}</strong></div>
+        <div><span>Period: </span><strong>${escapeHtml(config.dateFrom || 'N/A')} — ${escapeHtml(config.dateTo || 'N/A')}</strong></div>
         <div><span>Generated: </span><strong>${new Date().toLocaleString()}</strong></div>
       </div>
     </header>
@@ -180,7 +181,7 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
 
     <div class="section">
       <h2>Data Retention Policies</h2>
-      <div class="policy-text">${config.retentionNotes || '(No retention policy notes.)'}</div>
+      <div class="policy-text">${escapeHtml(config.retentionNotes || '(No retention policy notes.)')}</div>
     </div>
 
     <div class="section">
@@ -199,7 +200,7 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
     ${customHtml}
 
     <footer>
-      ProxyPay Compliance Report · Generated ${new Date().toISOString()} · Report ID ${reportId}
+      ProxyPay Compliance Report · Generated ${new Date().toISOString()} · Report ID ${escapeHtml(reportId)}
     </footer>
   </div>
 </body>
