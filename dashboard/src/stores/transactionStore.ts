@@ -70,6 +70,10 @@ const isAbortError = (error: unknown): boolean =>
   error instanceof Error &&
   (error.name === 'AbortError' || error.name === 'CanceledError')
 
+const isValidTransactionId = (id: string): boolean =>
+  id.length === 36 &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+
 /**
  * Filters that are applied server-side. When any of these are set, the
  * server `total` reflects the filtered result set, not the unfiltered
@@ -210,6 +214,14 @@ export const useTransactionStore = create<TransactionStore>((set, get) => ({
     }
 
     const requestId = ++latestDetailRequest
+    if (!isValidTransactionId(id)) {
+      set({
+        detailLoading: false,
+        detailError: 'Invalid transaction ID. Expected a UUID.',
+      })
+      return
+    }
+
     set({ detailLoading: true, detailError: null })
     try {
       const transaction = await (
