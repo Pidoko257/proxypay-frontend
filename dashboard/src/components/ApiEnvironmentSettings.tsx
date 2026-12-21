@@ -57,8 +57,12 @@ export const ApiEnvironmentSettings: React.FC = () => {
   }
 
   const handleCustomUrlApply = () => {
-    if (urlError) return
-    setCustomUrl(localCustomUrl)
+    if (!isValidApiUrl(localCustomUrl)) {
+      setUrlError('Enter a valid URL (https://…) or a root-relative path (/api).')
+      return
+    }
+    setUrlError(null)
+    setCustomUrl(localCustomUrl.trim())
   }
 
   return (
@@ -102,6 +106,7 @@ export const ApiEnvironmentSettings: React.FC = () => {
               placeholder="https://api.example.com/api"
               value={localCustomUrl}
               onChange={(e) => handleCustomUrlChange(e.target.value)}
+              aria-invalid={!!urlError}
               aria-describedby={urlError ? 'aes-url-error' : undefined}
             />
             <button
