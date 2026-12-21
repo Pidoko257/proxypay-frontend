@@ -55,6 +55,51 @@ export const ENVIRONMENTS: EnvironmentConfig[] = [
 
 const STORAGE_KEY = 'proxypay-api-config'
 
+/**
+ * Hardcoded API base URL (#1114). The effective endpoint is fixed in code:
+ * it cannot be overridden by URL query parameters, persisted config, or a
+ * custom-URL setting, so a crafted link cannot point the dashboard (and its
+ * credentials) at a spoofed API.
+ */
+export const API_BASE_URL = '/api'
+
+const API_OVERRIDE_PARAMS = [
+  'api',
+  'apiUrl',
+  'api_url',
+  'apiBaseUrl',
+  'api_base_url',
+  'baseUrl',
+  'base_url',
+  'serverUrl',
+  'server_url',
+]
+
+/** Remove any API-override query parameters from the address bar. */
+function stripApiOverrideParams(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const params = new URLSearchParams(window.location.search)
+    let changed = false
+    for (const name of API_OVERRIDE_PARAMS) {
+      if (params.has(name)) {
+        params.delete(name)
+        changed = true
+      }
+    }
+    if (changed) {
+      const query = params.toString()
+      window.history.replaceState(
+        null,
+        '',
+        `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`,
+      )
+    }
+  } catch {
+    // Ignore malformed URLs; the hardcoded base URL still applies.
+  }
+}
+
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 export function isValidApiUrl(url: string): boolean {
@@ -129,6 +174,7 @@ interface ApiConfigStore {
   testConnectivity: () => Promise<void>
 }
 
+stripApiOverrideParams()
 const persisted = loadConfig()
 
 export const useApiConfigStore = create<ApiConfigStore>((set, get) => ({
@@ -151,11 +197,10 @@ export const useApiConfigStore = create<ApiConfigStore>((set, get) => ({
   },
 
   getEffectiveBaseUrl: () => {
-    const { environment, customUrl } = get()
-    if (environment === 'custom') {
-      return customUrl || '/api'
-    }
-    return ENVIRONMENTS.find((e) => e.name === environment)?.baseUrl ?? '/api'
+    // #1114: hardcoded in code. Environment/custom-URL state and any URL
+    // query parameter must never change where API requests (and credentials)
+    // are sent.
+    return API_BASE_URL
   },
 
   getWarning: () => {

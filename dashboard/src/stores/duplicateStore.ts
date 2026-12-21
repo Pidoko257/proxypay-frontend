@@ -8,8 +8,10 @@ import {
 import {
   detectDuplicateTransactions,
   mergeTransactions as mergeTransactionData,
+  sanitizeDuplicateGroup,
   TransactionMergeResult,
 } from '../services/duplicateDetection'
+import { canAccess } from '../auth/access'
 
 interface DuplicateStore {
   groups: DuplicateTransactionGroup[]
@@ -101,9 +103,15 @@ export const useDuplicateStore = create<DuplicateStore>((set, get) => ({
         ) => Promise<DuplicateTransactionGroup[]>
       )(filters, { signal: controller.signal })
       if (requestId !== latestGroupsRequest || controller.signal.aborted) return
+      // #1116: never surface server duplicate groups (and their transaction
+      // IDs) without duplicate-review authorization; group IDs are hashed.
+      const authorized = canAccess('duplicate-review')
+      const safeGroups = authorized
+        ? groups.map((group) => sanitizeDuplicateGroup(group, true))
+        : []
       set((state) => ({
-        groups: combineGroups(groups, state.localGroups),
-        serverGroups: groups,
+        groups: combineGroups(safeGroups, state.localGroups),
+        serverGroups: safeGroups,
         loading: false,
       }))
     } catch (error) {
@@ -126,7 +134,9 @@ export const useDuplicateStore = create<DuplicateStore>((set, get) => ({
   },
 
   setLocalTransactions: (transactions) => {
-    const localGroups = detectDuplicateTransactions(transactions)
+    const localGroups = detectDuplicateTransactions(transactions, {
+      authorized: canAccess('duplicate-review'),
+    }).filter((group) => group.transactions.length > 1)
     const activeIds = new Set(transactions.map((tx) => tx.id))
     set((state) => {
       const serverIds = new Set(

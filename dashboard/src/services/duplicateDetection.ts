@@ -6,6 +6,70 @@ import {
 
 export const DUPLICATE_TIME_WINDOW_MS = 10 * 60 * 1000
 
+/**
+ * One-way fingerprint for transaction IDs (#1116).
+ *
+ * Group IDs and audit details are derived from this hash instead of embedding
+ * raw transaction IDs, so a fingerprint cannot reveal non-public transactions.
+ * This is a synchronous non-cryptographic hash (cyrb53, two seeds) used only
+ * for opaque identifiers, never for authentication.
+ */
+export const hashTransactionId = (value: string): string => {
+  const hashWithSeed = (seed: number): number => {
+    let h1 = 0xdeadbeef ^ seed
+    let h2 = 0x41c6ce57 ^ seed
+    for (let i = 0; i < value.length; i += 1) {
+      const ch = value.charCodeAt(i)
+      h1 = Math.imul(h1 ^ ch, 2654435761)
+      h2 = Math.imul(h2 ^ ch, 1597334677)
+    }
+    h1 =
+      Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^
+      Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+    h2 =
+      Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^
+      Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0)
+  }
+  return `${hashWithSeed(0).toString(16)}${hashWithSeed(1).toString(16)}`
+}
+
+export const duplicateGroupFingerprint = (transactionIds: string[]): string =>
+  `duplicate-${hashTransactionId([...transactionIds].sort().join('|'))}`
+
+export interface DuplicateDetectionOptions {
+  /**
+   * Only callers that have passed an authorization check for duplicate
+   * review may receive raw transaction IDs (#1116). Defaults to false:
+   * groups are returned with hashed fingerprints and no IDs/transactions.
+   */
+  authorized?: boolean
+}
+
+/**
+ * Strip transaction IDs from a duplicate group (e.g. a server response)
+ * unless the caller is authorized to see them (#1116). The group ID is
+ * always re-derived as a hash so a server-supplied ID cannot leak IDs.
+ */
+export const sanitizeDuplicateGroup = (
+  group: DuplicateTransactionGroup,
+  authorized = false
+): DuplicateTransactionGroup => {
+  const fingerprint = duplicateGroupFingerprint(
+    group.transactionIds?.length
+      ? group.transactionIds
+      : (group.transactions || []).map((transaction) => transaction.id)
+  )
+  if (authorized) return { ...group, id: fingerprint }
+  return {
+    ...group,
+    id: fingerprint,
+    transactionIds: [],
+    canonicalId: '',
+    transactions: [],
+  }
+}
+
 const normalized = (value: string | undefined): string =>
   (value || '').trim().toLowerCase()
 
@@ -77,8 +141,10 @@ class UnionFind {
 }
 
 export const detectDuplicateTransactions = (
-  transactions: Transaction[]
+  transactions: Transaction[],
+  options: DuplicateDetectionOptions = {}
 ): DuplicateTransactionGroup[] => {
+  const authorized = options.authorized === true
   const groups = new UnionFind(transactions.length)
   const reasons = new Map<number, { reason: DuplicateMatchReason; confidence: number }>()
 
@@ -122,10 +188,12 @@ export const detectDuplicateTransactions = (
       const canonical = groupedTransactions.find((transaction) => !transaction.duplicateOf) || groupedTransactions[0]
 
       return {
-        id: `duplicate-${[...transactionIds].sort().join('-')}`,
-        transactionIds,
-        canonicalId: canonical.id,
-        transactions: groupedTransactions,
+        // #1116: hashed fingerprint, never the raw transaction IDs.
+        id: duplicateGroupFingerprint(transactionIds),
+        // Raw IDs/transactions only for authorized duplicate review.
+        transactionIds: authorized ? transactionIds : [],
+        canonicalId: authorized ? canonical.id : '',
+        transactions: authorized ? groupedTransactions : [],
         reason: match.reason,
         confidence: match.confidence,
         markedAsDuplicate: groupedTransactions.some(
@@ -182,7 +250,8 @@ export const mergeTransactions = (
   const auditEvent: Transaction['auditTrail'][number] = {
     timestamp: mergedAt,
     event: 'Transactions merged',
-    details: `${duplicateIds.length} duplicate transaction${duplicateIds.length === 1 ? '' : 's'} merged into ${canonical.id}`,
+    // #1116: reference the canonical transaction by hash, not raw ID.
+    details: `${duplicateIds.length} duplicate transaction${duplicateIds.length === 1 ? '' : 's'} merged into ${hashTransactionId(canonical.id)}`,
     actor,
     reason,
   }

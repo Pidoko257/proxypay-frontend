@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { makeTransaction } from '../../test/fixtures'
 import {
   detectDuplicateTransactions,
+  hashTransactionId,
   mergeTransactions,
+  sanitizeDuplicateGroup,
 } from '../duplicateDetection'
 
 describe('duplicate transaction detection', () => {
@@ -11,7 +13,7 @@ describe('duplicate transaction detection', () => {
       makeTransaction({ id: 'a', stellarHash: 'same-hash', mobileMoneyReference: 'mm-a', reference: 'REF-A' }),
       makeTransaction({ id: 'b', stellarHash: 'same-hash', mobileMoneyReference: 'mm-b', reference: 'REF-B' }),
       makeTransaction({ id: 'c', stellarHash: 'other-hash', mobileMoneyReference: 'mm-c', reference: 'REF-C', amount: 200, timestamp: '2026-01-02T10:00:00Z' }),
-    ])
+    ], { authorized: true })
 
     expect(groups).toHaveLength(1)
     expect(groups[0].transactionIds).toEqual(['a', 'b'])
@@ -68,5 +70,56 @@ describe('duplicate transaction detection', () => {
     expect(result.auditEvent.event).toBe('Transactions merged')
     expect(result.auditEvent.actor).toBe('reviewer')
     expect(result.auditEvent.reason).toBe('Confirmed match')
+    // #1116: audit details reference the canonical transaction by hash.
+    expect(result.auditEvent.details).not.toContain('canonical')
+    expect(result.auditEvent.details).toContain(hashTransactionId('canonical'))
+  })
+
+  it('hashes group fingerprints instead of embedding transaction IDs (#1116)', () => {
+    const groups = detectDuplicateTransactions(
+      [
+        makeTransaction({ id: 'secret-tx-1', stellarHash: 'same-hash' }),
+        makeTransaction({ id: 'secret-tx-2', stellarHash: 'same-hash', reference: 'REF-B', mobileMoneyReference: 'mm-b' }),
+      ],
+      { authorized: true },
+    )
+
+    expect(groups).toHaveLength(1)
+    expect(groups[0].id).not.toContain('secret-tx-1')
+    expect(groups[0].id).not.toContain('secret-tx-2')
+    expect(groups[0].transactionIds).toEqual(['secret-tx-1', 'secret-tx-2'])
+  })
+
+  it('withholds transaction IDs without authorization (#1116)', () => {
+    const groups = detectDuplicateTransactions([
+      makeTransaction({ id: 'secret-tx-1', stellarHash: 'same-hash' }),
+      makeTransaction({ id: 'secret-tx-2', stellarHash: 'same-hash', reference: 'REF-B', mobileMoneyReference: 'mm-b' }),
+    ])
+
+    expect(groups).toHaveLength(1)
+    expect(groups[0].id).not.toContain('secret-tx')
+    expect(groups[0].transactionIds).toEqual([])
+    expect(groups[0].canonicalId).toBe('')
+    expect(groups[0].transactions).toEqual([])
+  })
+
+  it('sanitizes server groups that embed transaction IDs (#1116)', () => {
+    const group = {
+      id: 'duplicate-secret-tx-1-secret-tx-2',
+      transactionIds: ['secret-tx-1', 'secret-tx-2'],
+      canonicalId: 'secret-tx-1',
+      transactions: [],
+      reason: 'stellarHash' as const,
+      confidence: 1,
+    }
+
+    const redacted = sanitizeDuplicateGroup(group)
+    expect(redacted.id).not.toContain('secret-tx')
+    expect(redacted.transactionIds).toEqual([])
+    expect(redacted.canonicalId).toBe('')
+
+    const authorized = sanitizeDuplicateGroup(group, true)
+    expect(authorized.id).not.toContain('secret-tx')
+    expect(authorized.transactionIds).toEqual(['secret-tx-1', 'secret-tx-2'])
   })
 })
