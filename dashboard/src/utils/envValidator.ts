@@ -1,3 +1,4 @@
+import { logger } from './logger'
 /**
  * Environment variable validation utility.
  *
@@ -83,7 +84,7 @@ export function assertValidEnv(rules: EnvRule[] = envRules): void {
 
   if (result.warnings.length > 0) {
     for (const warning of result.warnings) {
-      console.warn(`[env] ${warning}`);
+      logger.warn(`[env] ${warning}`);
     }
   }
 

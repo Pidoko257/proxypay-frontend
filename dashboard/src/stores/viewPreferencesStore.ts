@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { logger } from '../utils/logger'
 
 /**
  * View preferences for the transactions table.
@@ -135,7 +136,7 @@ const savePreferences = (preferences: ViewPreferences): void => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(preferences))
   } catch (error) {
     // Silently fail if localStorage is unavailable (quota exceeded, private mode, etc.)
-    console.error('Failed to save view preferences to localStorage:', error)
+    logger.error('Failed to save view preferences to localStorage:', error)
   }
 }
 
