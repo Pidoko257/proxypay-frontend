@@ -37,23 +37,56 @@ const MAX_DIMENSION = 1280
 // ---------------------------------------------------------------------------
 
 /**
- * Captures a simplified visual representation of the current viewport.
- *
- * Since html2canvas is not available, we create a canvas at the current
- * viewport dimensions and render a structured layout by walking the
- * top-level DOM children and drawing coloured rectangles proportional to
- * each element's bounding box. This gives crash reporters enough visual
- * context to understand which widget/section was visible at the time of
- * the error.
- *
- * Returns a base64-encoded PNG data URL.
+ * Find the transaction element to crop to (#1108). Error screenshots must
+ * never include the whole page, which can contain unrelated user data.
  */
-export async function captureScreenshot(): Promise<string> {
+export function findTransactionElement(): Element | null {
+  if (typeof document === 'undefined') return null
+  return document.querySelector(
+    [
+      '[data-transaction-id]',
+      '[data-testid="transaction-details"]',
+      '.transaction-drawer.open',
+      '[aria-label="Transaction Details"]',
+    ].join(', '),
+  )
+}
+
+/**
+ * Captures a simplified visual representation cropped to a single
+ * transaction element (#1108).
+ *
+ * The canvas is sized from the element's `getBoundingClientRect()` and only
+ * that element's subtree is painted, offset so the element fills the canvas.
+ * When no transaction element is available this returns an empty string
+ * rather than falling back to a full-page capture.
+ *
+ * Returns a base64-encoded PNG data URL, or '' when there is nothing safe
+ * to capture.
+ */
+export async function captureScreenshot(
+  target?: Element | null,
+): Promise<string> {
   return new Promise<string>((resolve) => {
-    const w = Math.min(window.innerWidth, MAX_DIMENSION)
-    const h = Math.min(window.innerHeight, MAX_DIMENSION)
-    const scaleX = w / window.innerWidth
-    const scaleY = h / window.innerHeight
+    const element = target ?? findTransactionElement()
+    if (!element) {
+      resolve('')
+      return
+    }
+
+    const targetRect = element.getBoundingClientRect()
+    if (targetRect.width < 4 || targetRect.height < 4) {
+      resolve('')
+      return
+    }
+
+    const scale = Math.min(
+      1,
+      MAX_DIMENSION / targetRect.width,
+      MAX_DIMENSION / targetRect.height,
+    )
+    const w = Math.max(1, Math.round(targetRect.width * scale))
+    const h = Math.max(1, Math.round(targetRect.height * scale))
 
     const canvas = document.createElement('canvas')
     canvas.width = w
@@ -69,24 +102,29 @@ export async function captureScreenshot(): Promise<string> {
     ctx.fillStyle = '#f8fafc'
     ctx.fillRect(0, 0, w, h)
 
-    // Walk DOM elements and paint approximate bounding boxes
-    const walk = (element: Element, depth: number) => {
+    // Clip to the transaction element so nothing outside it can be painted.
+    ctx.beginPath()
+    ctx.rect(0, 0, w, h)
+    ctx.clip()
+
+    // Walk only the transaction element's subtree, translating coordinates
+    // so the element's top-left corner is the canvas origin.
+    const walk = (node: Element, depth: number) => {
       if (depth > 4) return
 
-      const rect = element.getBoundingClientRect()
+      const rect = node.getBoundingClientRect()
       if (rect.width < 4 || rect.height < 4) return
 
-      const x = Math.round(rect.left * scaleX)
-      const y = Math.round(rect.top * scaleY)
-      const ew = Math.round(rect.width * scaleX)
-      const eh = Math.round(rect.height * scaleY)
+      const x = Math.round((rect.left - targetRect.left) * scale)
+      const y = Math.round((rect.top - targetRect.top) * scale)
+      const ew = Math.round(rect.width * scale)
+      const eh = Math.round(rect.height * scale)
 
       if (x + ew < 0 || y + eh < 0 || x > w || y > h) return
 
-      const tag = element.tagName.toLowerCase()
+      const tag = node.tagName.toLowerCase()
       const alpha = Math.max(0.06, 0.18 - depth * 0.03)
 
-      // Choose a colour hint based on tag type
       if (['header', 'nav'].includes(tag)) {
         ctx.fillStyle = `rgba(46, 133, 85, ${alpha})`
       } else if (['main', 'section', 'article'].includes(tag)) {
@@ -101,24 +139,20 @@ export async function captureScreenshot(): Promise<string> {
 
       ctx.fillRect(x, y, ew, eh)
 
-      // Stroke only for block-level elements
       if (depth <= 2) {
         ctx.strokeStyle = `rgba(100, 116, 139, ${alpha})`
         ctx.lineWidth = 1
         ctx.strokeRect(x, y, ew, eh)
       }
 
-      for (const child of element.children) {
+      for (const child of node.children) {
         walk(child, depth + 1)
       }
     }
 
-    // Paint the body's direct children
-    for (const child of document.body.children) {
-      walk(child, 0)
-    }
+    walk(element, 0)
 
-    // Overlay watermark text
+    // Overlay watermark text inside the cropped region
     ctx.fillStyle = 'rgba(100, 116, 139, 0.5)'
     ctx.font = '11px system-ui, sans-serif'
     ctx.fillText(
@@ -142,7 +176,8 @@ export function storeScreenshot(errorId: string, dataUrl: string): void {
   const entry: StoredEntry = {
     dataUrl,
     timestamp: new Date().toISOString(),
-    url: typeof window !== 'undefined' ? window.location.href : '',
+    // Path only: query strings can carry unrelated user data (#1108).
+    url: typeof window !== 'undefined' ? window.location.pathname : '',
     userAgent: typeof navigator !== 'undefined' ? navigator.userAgent : '',
   }
   try {

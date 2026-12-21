@@ -6,6 +6,7 @@ import { ExportButton } from './components/ExportButton'
 import { NotificationSettings } from './components/NotificationSettings'
 import { NotificationCenter } from './components/NotificationCenter'
 import { DuplicateReview } from './components/DuplicateReview'
+import { PaginationControls } from './components/PaginationControls'
 import { ReconciliationTab } from './components/ReconciliationTab'
 import { SessionExpirationDialog } from './components/SessionExpirationDialog'
 import { ToastNotifications } from './components/ToastNotifications'
@@ -72,6 +73,7 @@ export default function App() {
     fetchTransactions,
     filters,
     transactions,
+    total,
   } = useTransactionStore()
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [isOffline, setIsOffline] = useState<boolean>(() =>
@@ -388,6 +390,16 @@ export default function App() {
               <RenderProfiler id="TransactionsTable">
                 <TransactionsTable onRowClick={handleRowClick} loadOnMount={false} />
               </RenderProfiler>
+              <PaginationControls
+                currentPage={Math.floor((filters.offset ?? 0) / (filters.limit ?? 50)) + 1}
+                totalPages={Math.max(1, Math.ceil(total / (filters.limit ?? 50)))}
+                onPageChange={(page) =>
+                  void fetchTransactions({
+                    ...filters,
+                    offset: (page - 1) * (filters.limit ?? 50),
+                  })
+                }
+              />
               <RenderProfiler id="DuplicateReview">
                 <DuplicateReview transactions={transactions} onMerged={handleMerged} />
               </RenderProfiler>

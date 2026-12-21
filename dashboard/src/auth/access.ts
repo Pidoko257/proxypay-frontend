@@ -1,10 +1,16 @@
 export type DashboardRole = 'admin' | 'analyst' | 'viewer'
-export type DashboardFeature = 'transactions' | 'transaction-export' | 'notification-settings'
+export type DashboardFeature =
+  | 'transactions'
+  | 'transaction-export'
+  | 'notification-settings'
+  | 'duplicate-review'
 
 const featureRoles: Record<DashboardFeature, DashboardRole[]> = {
   transactions: ['admin', 'analyst', 'viewer'],
   'transaction-export': ['admin', 'analyst'],
   'notification-settings': ['admin'],
+  // Duplicate groups expose transaction IDs, so review is restricted (#1116).
+  'duplicate-review': ['admin', 'analyst'],
 }
 
 export function getCurrentRole(): DashboardRole {
