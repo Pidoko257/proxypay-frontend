@@ -1,7 +1,10 @@
 /**
  * CSV parser for importing external transaction records during reconciliation.
- * Handles quoted fields, commas inside quotes, and flexible header names.
+ * Uses PapaParse for robust RFC-4180 compliant parsing.
+ * Handles quoted fields, commas inside quotes, multiline fields, and flexible header names.
  */
+
+import Papa from 'papaparse'
 
 export interface ExternalRecord {
   reference: string
@@ -32,39 +35,24 @@ function findHeader(headers: string[], candidates: string[]): string | undefined
 }
 
 /**
- * Parses a single CSV string into rows.  Handles RFC-4180 quoting.
+ * Parses a single CSV string into rows using PapaParse.
+ * Handles RFC-4180 compliant quoting, escaping, and multiline fields.
  */
 export function parseCSVRows(csv: string): string[][] {
-  const rows: string[][] = []
-  const lines = csv.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n')
+  const result = Papa.parse(csv, {
+    header: false,
+    skipEmptyLines: true,
+    dynamicTyping: false,
+    quoteChar: '"',
+    escapeChar: '"',
+  })
 
-  for (const line of lines) {
-    if (line.trim() === '') continue
-    const cells: string[] = []
-    let current = ''
-    let inQuote = false
-
-    for (let i = 0; i < line.length; i++) {
-      const ch = line[i]
-      if (ch === '"') {
-        if (inQuote && line[i + 1] === '"') {
-          // Escaped quote
-          current += '"'
-          i++
-        } else {
-          inQuote = !inQuote
-        }
-      } else if (ch === ',' && !inQuote) {
-        cells.push(current)
-        current = ''
-      } else {
-        current += ch
-      }
-    }
-    cells.push(current)
-    rows.push(cells)
+  if (result.errors.length > 0) {
+    // PapaParse is very forgiving; log but don't fail on parsing errors
+    console.warn('CSV parsing warnings:', result.errors)
   }
-  return rows
+
+  return result.data as string[][]
 }
 
 /**
