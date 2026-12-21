@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { proxyPayAPI } from '../services/api'
 import { clearAuthenticationData } from '../auth/tokenCleanup'
+import { clearAuthToken, getAuthToken, setAuthToken } from '../auth/sessionToken'
 
 const WARNING_WINDOW_MS = 5 * 60 * 1000
+const AUTHORIZATION_STORAGE_KEY = 'proxypay-workbench-authorization'
 
 interface SessionState {
   expiresAt: number | null
@@ -26,9 +28,17 @@ function getTokenExpiration(token: string | null): number | null {
   }
 }
 
+function clearAuthorizationSecrets() {
+  try {
+    sessionStorage.removeItem(AUTHORIZATION_STORAGE_KEY)
+  } catch {
+    // Storage may be unavailable (private mode); nothing to clear.
+  }
+}
+
 export function useSessionExpiration(onExpired: () => void) {
   const [session, setSession] = useState<SessionState>(() => {
-    const expiresAt = getTokenExpiration(localStorage.getItem('auth_token'))
+    const expiresAt = getTokenExpiration(getAuthToken())
     return {
       expiresAt,
       showWarning: false,
@@ -39,13 +49,17 @@ export function useSessionExpiration(onExpired: () => void) {
   })
 
   const signOut = useCallback(() => {
+    clearAuthToken()
     clearAuthenticationData()
+    sessionStorage.removeItem('proxypay-incomplete-action')
+    clearAuthorizationSecrets()
     onExpired()
   }, [onExpired])
 
   const extendSession = useCallback(async () => {
     try {
       const token = await proxyPayAPI.refreshSession()
+      if (token) setAuthToken(token)
       const expiresAt = getTokenExpiration(token)
       setSession({
         expiresAt,

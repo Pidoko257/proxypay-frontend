@@ -26,9 +26,14 @@ export const RateLimitIndicator: React.FC<RateLimitIndicatorProps> = ({
 
   if (compact) {
     return (
-      <div className={`${styles.compact} ${styles[status]}`}>
-        <span className={styles.indicator} />
+      <div
+        className={`${styles.compact} ${styles[status]}`}
+        role="status"
+        aria-label={`API rate limit status: ${status}, ${rateLimitInfo.remaining} of ${rateLimitInfo.limit} requests remaining`}
+      >
+        <span className={styles.indicator} aria-hidden="true" />
         <span className={styles.text}>
+          {status === 'critical' ? 'Critical' : status === 'warning' ? 'Approaching limit' : 'OK'}:{' '}
           {rateLimitInfo.remaining}/{rateLimitInfo.limit}
         </span>
       </div>

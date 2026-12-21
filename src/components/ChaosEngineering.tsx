@@ -318,7 +318,7 @@ export default function ChaosEngineering(): React.JSX.Element {
           </div>
           <table style={s.table}>
             <thead>
-              <tr>{['ID', 'Experiment', 'Category', 'Severity', 'Target', 'Success Rate', 'MTTR', 'Status', 'Automated'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['ID', 'Experiment', 'Category', 'Severity', 'Target', 'Success Rate', 'MTTR', 'Status', 'Automated'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {filteredExps.map(exp => (
@@ -357,7 +357,7 @@ export default function ChaosEngineering(): React.JSX.Element {
           </div>
           <table style={s.table}>
             <thead>
-              <tr>{['Scenario', 'Tool', 'Parameters', 'Expected Impact', 'Mitigated'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Scenario', 'Tool', 'Parameters', 'Expected Impact', 'Mitigated'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {NETWORK_SCENARIOS.map(sc => (
@@ -382,7 +382,7 @@ export default function ChaosEngineering(): React.JSX.Element {
           </div>
           <table style={s.table}>
             <thead>
-              <tr>{['Scenario', 'Tool', 'Parameters', 'Expected Effect', 'Auto-Recovery'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Scenario', 'Tool', 'Parameters', 'Expected Effect', 'Auto-Recovery'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {RESOURCE_SCENARIOS.map(sc => (
@@ -404,7 +404,7 @@ export default function ChaosEngineering(): React.JSX.Element {
         <div>
           <table style={s.table}>
             <thead>
-              <tr>{['Service', 'Availability', 'MTTR', 'MTBF', 'Error Budget', 'Chaos Score'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Service', 'Availability', 'MTTR', 'MTBF', 'Error Budget', 'Chaos Score'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {RESILIENCE_METRICS.map(m => (

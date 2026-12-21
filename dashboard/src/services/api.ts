@@ -2,6 +2,8 @@ import axios, { AxiosInstance, AxiosError } from 'axios'
 import { recordPerformanceMetric } from './performance'
 import { useInterceptorLogStore } from '../stores/interceptorLogStore'
 import { useApiConfigStore } from '../stores/apiConfigStore'
+import { csrfHeaders } from './csrf'
+import { getAuthToken } from '../auth/sessionToken'
 
 export type TransactionStatus =
   | 'pending'
@@ -340,6 +342,27 @@ class ProxyPayAPI {
       headers: {
         'Content-Type': 'application/json',
       },
+    })
+
+    // #1112 — present the CSRF token on every state-changing request, and
+    // the session-scoped auth token (#1111) when one is held client-side.
+    this.client.interceptors.request.use((config) => {
+      const headers = config.headers as {
+        set?: (name: string, value: string) => void
+        [name: string]: unknown
+      }
+      const setHeader = (name: string, value: string) => {
+        if (typeof headers.set === 'function') headers.set(name, value)
+        else headers[name] = value
+      }
+      for (const [name, value] of Object.entries(csrfHeaders(config.method))) {
+        setHeader(name, value)
+      }
+      const token = this.authToken ?? getAuthToken()
+      if (token && !headers.Authorization && !headers.authorization) {
+        setHeader('Authorization', `Bearer ${token}`)
+      }
+      return config
     })
 
     // Register response interceptor to clone response data

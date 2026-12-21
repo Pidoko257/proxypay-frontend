@@ -247,7 +247,7 @@ export default function ShardingStrategy(): React.JSX.Element {
           <thead>
             <tr>
               {['Shard', 'Region', 'Key Range', 'Records', 'Storage', 'CPU', 'Mem', 'QPS', 'Replica Lag', 'Status'].map(h => (
-                <th key={h} style={s.th}>{h}</th>
+                <th scope="col" key={h} style={s.th}>{h}</th>
               ))}
             </tr>
           </thead>
@@ -301,7 +301,7 @@ export default function ShardingStrategy(): React.JSX.Element {
           <div style={s.infoBox}>Online migration moves records between shards with zero downtime using a dual-write + backfill pattern.</div>
           <table style={s.table}>
             <thead>
-              <tr>{['Job ID', 'Source', 'Target', 'Progress', 'Status', 'Started', 'ETA'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Job ID', 'Source', 'Target', 'Progress', 'Status', 'Started', 'ETA'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {MIGRATIONS.map(m => {
@@ -340,7 +340,7 @@ export default function ShardingStrategy(): React.JSX.Element {
           <p style={s.sectionTitle}>Rebalance History</p>
           <table style={s.table}>
             <thead>
-              <tr>{['Timestamp', 'From', 'To', 'Records Moved', 'Trigger'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Timestamp', 'From', 'To', 'Records Moved', 'Trigger'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {REBALANCE_HISTORY.map((e, i) => (
@@ -381,7 +381,7 @@ export default function ShardingStrategy(): React.JSX.Element {
           <p style={s.sectionTitle}>Recent Failover Events</p>
           <table style={s.table}>
             <thead>
-              <tr>{['Timestamp', 'Shard', 'Reason', 'Promoted Replica', 'RTO'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Timestamp', 'Shard', 'Reason', 'Promoted Replica', 'RTO'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {FAILOVER_HISTORY.map((e, i) => (

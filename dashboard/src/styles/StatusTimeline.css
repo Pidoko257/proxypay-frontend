@@ -156,7 +156,14 @@
 
 .status-timeline-item.status-pending .status-timeline-marker,
 .status-timeline-item.status-processing .status-timeline-marker {
-  background: #fef3c7;
+  background-color: #fef3c7;
+  /* Striped pattern in addition to color + text label (#1107). */
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(161, 98, 7, 0.35) 0 4px,
+    transparent 4px 8px
+  );
+  border: 1px dashed #a16207;
 }
 
 .status-timeline-item.status-failed .status-timeline-marker,

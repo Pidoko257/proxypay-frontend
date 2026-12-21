@@ -399,7 +399,7 @@ sonar.coverage.exclusions=**/*.config.ts,**/mock*`,
           </div>
           <table style={s.table}>
             <thead>
-              <tr>{['Metric', 'Condition', 'Actual', 'Status', 'Description'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Metric', 'Condition', 'Actual', 'Status', 'Description'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {QUALITY_GATES.map(g => (
@@ -420,7 +420,7 @@ sonar.coverage.exclusions=**/*.config.ts,**/mock*`,
       {tab === 'components' && (
         <table style={s.table}>
           <thead>
-            <tr>{['Component', 'Lang', 'Lines', 'Coverage', 'Duplications', 'Bugs', 'Vulns', 'Smells', 'Debt', 'Rating'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+            <tr>{['Component', 'Lang', 'Lines', 'Coverage', 'Duplications', 'Bugs', 'Vulns', 'Smells', 'Debt', 'Rating'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
           </thead>
           <tbody>
             {COMPONENTS.map(c => (
@@ -468,7 +468,7 @@ sonar.coverage.exclusions=**/*.config.ts,**/mock*`,
           </div>
           <table style={s.table}>
             <thead>
-              <tr>{['ID', 'Component', 'Type', 'Severity', 'Message', 'Effort', 'Assignee', 'Status', 'Created'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['ID', 'Component', 'Type', 'Severity', 'Message', 'Effort', 'Assignee', 'Status', 'Created'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {filteredIssues.map(issue => (
@@ -502,7 +502,7 @@ sonar.coverage.exclusions=**/*.config.ts,**/mock*`,
           </div>
           <table style={s.table}>
             <thead>
-              <tr>{['Category', 'Debt', 'Issues', 'Priority', 'Debt Bar'].map(h => <th key={h} style={s.th}>{h}</th>)}</tr>
+              <tr>{['Category', 'Debt', 'Issues', 'Priority', 'Debt Bar'].map(h => <th scope="col" key={h} style={s.th}>{h}</th>)}</tr>
             </thead>
             <tbody>
               {DEBT_CATEGORIES.map(d => {
