@@ -168,16 +168,16 @@ export function TransactionComparison({ transactions }: TransactionComparisonPro
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9rem' }}>
             <thead>
               <tr style={{ background: 'var(--ifm-color-emphasis-100)' }}>
-                <th style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
+                <th scope="col" style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
                   Field
                 </th>
-                <th style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
+                <th scope="col" style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
                   {leftTxn.id}
                 </th>
-                <th style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
+                <th scope="col" style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
                   {rightTxn.id}
                 </th>
-                <th style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
+                <th scope="col" style={{ textAlign: 'left', padding: '0.6rem', borderBottom: '2px solid var(--ifm-color-emphasis-300)' }}>
                   Match?
                 </th>
               </tr>
@@ -185,7 +185,7 @@ export function TransactionComparison({ transactions }: TransactionComparisonPro
             <tbody>
               {comparison.map((row) => (
                 <tr key={row.key} style={{ borderBottom: '1px solid var(--ifm-color-emphasis-200)' }}>
-                  <td style={{ padding: '0.6rem', fontWeight: 600 }}>{row.label}</td>
+                  <th scope="row" style={{ padding: '0.6rem', fontWeight: 600, textAlign: 'left' }}>{row.label}</th>
                   <td
                     style={{
                       padding: '0.6rem',

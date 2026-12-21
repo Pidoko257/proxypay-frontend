@@ -15,6 +15,7 @@ import {
   formatNextRun,
 } from '../services/exportSchedule'
 import { useExportScheduleStore } from '../stores/exportScheduleStore'
+import { csrfFieldProps } from '../services/csrf'
 import { ScheduledExportsList } from './ScheduledExportsList'
 import '../styles/ScheduledExports.css'
 
@@ -436,6 +437,7 @@ export const ExportScheduleDialog: FC<ExportScheduleDialogProps> = ({
 
         <div className="schedule-dialog-content">
           <form className="schedule-form" onSubmit={handleSubmit}>
+            <input {...csrfFieldProps()} />
             <h3>{editingId ? 'Edit schedule' : 'Create a schedule'}</h3>
             {formError && <p id="schedule-form-error" className="schedule-form-error" role="alert">{formError}</p>}
             <div className="schedule-draft-status" role="status">

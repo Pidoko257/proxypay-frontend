@@ -377,13 +377,13 @@ export class LoadTestReporter {
       <table>
         <thead>
           <tr>
-            <th>Request</th>
-            <th>Count</th>
-            <th>Success</th>
-            <th>Failed</th>
-            <th>Error Rate</th>
-            <th>Mean (ms)</th>
-            <th>P95 (ms)</th>
+            <th scope="col">Request</th>
+            <th scope="col">Count</th>
+            <th scope="col">Success</th>
+            <th scope="col">Failed</th>
+            <th scope="col">Error Rate</th>
+            <th scope="col">Mean (ms)</th>
+            <th scope="col">P95 (ms)</th>
           </tr>
         </thead>
         <tbody>
@@ -408,10 +408,10 @@ export class LoadTestReporter {
       <table class="violation-table">
         <thead>
           <tr>
-            <th>Metric</th>
-            <th>Expected</th>
-            <th>Actual</th>
-            <th>Severity</th>
+            <th scope="col">Metric</th>
+            <th scope="col">Expected</th>
+            <th scope="col">Actual</th>
+            <th scope="col">Severity</th>
           </tr>
         </thead>
         <tbody>

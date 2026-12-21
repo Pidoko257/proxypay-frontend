@@ -1,3 +1,5 @@
+import { getAuthUser } from './sessionToken'
+
 export type DashboardRole = 'admin' | 'analyst' | 'viewer'
 export type DashboardFeature = 'transactions' | 'transaction-export' | 'notification-settings'
 
@@ -8,7 +10,7 @@ const featureRoles: Record<DashboardFeature, DashboardRole[]> = {
 }
 
 export function getCurrentRole(): DashboardRole {
-  const rawUser = localStorage.getItem('auth_user')
+  const rawUser = getAuthUser()
   if (!rawUser) return 'viewer'
 
   try {

@@ -173,7 +173,7 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
     <div class="section">
       <h2>Transaction Audit Trail</h2>
       <table>
-        <thead><tr><th>ID</th><th>Date</th><th style="text-align:right">Amount</th><th>Currency</th><th>Status</th><th>Counterparty</th></tr></thead>
+        <thead><tr><th scope="col">ID</th><th scope="col">Date</th><th scope="col" style="text-align:right">Amount</th><th scope="col">Currency</th><th scope="col">Status</th><th scope="col">Counterparty</th></tr></thead>
         <tbody>${txRows}</tbody>
       </table>
     </div>
@@ -191,7 +191,7 @@ function buildReportHTML(config: ReportConfig, reportId: string): string {
         <span class="summary-chip" style="background:#f7f9fc;color:#555">${totalCount} Total</span>
       </div>
       <table>
-        <thead><tr><th>Control</th><th style="text-align:center">Status</th></tr></thead>
+        <thead><tr><th scope="col">Control</th><th scope="col" style="text-align:center">Status</th></tr></thead>
         <tbody>${controlRows}</tbody>
       </table>
     </div>

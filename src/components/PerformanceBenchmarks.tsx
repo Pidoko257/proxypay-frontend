@@ -615,13 +615,13 @@ export default function PerformanceBenchmarks(): React.JSX.Element {
         <table style={styles.table}>
           <thead>
             <tr>
-              <th style={styles.th}>Endpoint</th>
-              <th style={styles.th}>p50</th>
-              <th style={styles.th}>p95</th>
-              <th style={styles.th}>p99</th>
-              <th style={styles.th}>Throughput</th>
-              <th style={styles.th}>Uptime</th>
-              <th style={styles.th}>SLA</th>
+              <th scope="col" style={styles.th}>Endpoint</th>
+              <th scope="col" style={styles.th}>p50</th>
+              <th scope="col" style={styles.th}>p95</th>
+              <th scope="col" style={styles.th}>p99</th>
+              <th scope="col" style={styles.th}>Throughput</th>
+              <th scope="col" style={styles.th}>Uptime</th>
+              <th scope="col" style={styles.th}>SLA</th>
             </tr>
           </thead>
           <tbody>

@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { decodeJwtPayload } from '../utils/jwt'
+import { getAuthToken, getAuthUserId } from '../auth/sessionToken'
 
 export type FlagScope = 'user' | 'session'
 
@@ -34,9 +35,9 @@ const definitions: Omit<FeatureFlag, 'scope' | 'enabled'>[] = [
 
 const userId = () => {
   try {
-    const explicitId = localStorage.getItem('auth_user_id')
+    const explicitId = getAuthUserId()
     if (explicitId) return explicitId
-    const token = localStorage.getItem('auth_token')
+    const token = getAuthToken()
     if (!token) return 'anonymous'
     const payload = token.split('.')[1]
     if (payload) {

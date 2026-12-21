@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useApiCache } from '../context/ApiCacheContext';
 import styles from './ApiCacheDebugPanel.module.css';
+import { csrfFieldProps } from '../utils/csrf';
 
 type Tab = 'entries' | 'stats' | 'actions';
 
@@ -162,6 +163,7 @@ export function ApiCacheDebugPanel(): React.JSX.Element {
                 <div className={styles.sectionHeading}>Cache Actions</div>
                 <div style={{ marginBottom: '1rem' }}>
                   <form onSubmit={handleInvalidateEndpoint} style={{ display: 'flex', gap: '0.5rem' }}>
+                    <input {...csrfFieldProps()} />
                     <input
                       type="text"
                       placeholder="Endpoint pattern (e.g. /transactions)"

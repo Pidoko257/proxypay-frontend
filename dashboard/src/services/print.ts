@@ -96,7 +96,7 @@ export const printTransactionReceipt = (transaction: Transaction): void => {
       <tr><td>Platform fee</td><td class="amount">${currency.format(transaction.feeBreakdown.platformFee)}</td></tr>
       <tr><td>Network fee</td><td class="amount">${currency.format(transaction.feeBreakdown.networkFee)}</td></tr>
       <tr><td>Provider fee</td><td class="amount">${currency.format(transaction.feeBreakdown.providerFee)}</td></tr>
-      <tr><th>Total fees</th><th class="amount">${currency.format(feeTotal || transaction.fee)}</th></tr>
+      <tr><th scope="row">Total fees</th><td class="amount">${currency.format(feeTotal || transaction.fee)}</td></tr>
     </tbody></table>
     ${transaction.failureReason ? `<p><strong>Failure reason:</strong> ${value(transaction.failureReason)}</p>` : ''}
     <div class="footer">This receipt was generated from the ProxyPay transaction dashboard.</div>`,
@@ -133,7 +133,7 @@ export const printTransactionReport = (transactions: Transaction[]): void => {
       <div class="summary-card">Total amount<strong>${currency.format(totalAmount)}</strong></div>
     </div>
     <p class="muted">Total fees: ${currency.format(totalFees)}</p>
-    <table><thead><tr><th>Reference</th><th>Date</th><th>Status</th><th>Provider</th><th class="amount">Amount</th><th class="amount">Fees</th></tr></thead>
+    <table><thead><tr><th scope="col">Reference</th><th scope="col">Date</th><th scope="col">Status</th><th scope="col">Provider</th><th scope="col" class="amount">Amount</th><th scope="col" class="amount">Fees</th></tr></thead>
     <tbody>${rows}</tbody></table>
     <div class="footer">This report includes the transactions currently loaded in the dashboard.</div>`,
   )

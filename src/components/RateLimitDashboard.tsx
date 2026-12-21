@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { retryWithExponentialBackoff } from '../utils/retryWithExponentialBackoff';
+import { getAuthToken } from '../utils/sessionToken';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -332,7 +333,8 @@ export default function RateLimitDashboard(): React.JSX.Element {
       setLoading(true);
       setError(null);
 
-      if (!localStorage.getItem('api_token')) {
+      const apiToken = getAuthToken();
+      if (!apiToken) {
         // Use mock data
         await new Promise((resolve) => setTimeout(resolve, 500));
         const newStatus = generateMockStatus();
@@ -366,7 +368,7 @@ export default function RateLimitDashboard(): React.JSX.Element {
           () => fetch('/api/rate-limit-status', {
             method: 'GET',
             headers: {
-              'Authorization': `Bearer ${localStorage.getItem('api_token')}`,
+              'Authorization': `Bearer ${apiToken}`,
               'Content-Type': 'application/json',
             },
           }).then((result) => {

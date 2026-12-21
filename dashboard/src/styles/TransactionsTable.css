@@ -243,6 +243,7 @@
 .status-settled {
   background-color: #dcfce7;
   color: #166534;
+  border: 1px solid #166534;
 }
 
 .status-completed {
@@ -253,11 +254,49 @@
 .status-pending {
   background-color: #fef3c7;
   color: #92400e;
+  border: 1px dashed #92400e;
+  /* Striped pattern so pending is distinguishable without color (#1107). */
+  background-image: repeating-linear-gradient(
+    45deg,
+    rgba(146, 64, 14, 0.14) 0 6px,
+    transparent 6px 12px
+  );
+}
+
+.status-processing {
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px dotted #92400e;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(146, 64, 14, 0.14) 0 6px,
+    transparent 6px 12px
+  );
 }
 
 .status-failed {
   background-color: #fee2e2;
   color: #991b1b;
+  border: 2px double #991b1b;
+}
+
+.status-cancelled {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #991b1b;
+  text-decoration: line-through;
+}
+
+.status-refunded {
+  background-color: #e0e7ff;
+  color: #3730a3;
+  border: 1px solid #3730a3;
+}
+
+.status-duplicate {
+  background-color: #f3e8ff;
+  color: #6b21a8;
+  border: 1px dashed #6b21a8;
 }
 
 /* ── Action cell ─────────────────────────────────────────────────────────────── */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { proxyPayAPI } from '../services/api'
+import { clearAuthToken, getAuthToken, setAuthToken } from '../auth/sessionToken'
 
 const WARNING_WINDOW_MS = 5 * 60 * 1000
 const AUTHORIZATION_STORAGE_KEY = 'proxypay-workbench-authorization'
@@ -36,7 +37,7 @@ function clearAuthorizationSecrets() {
 
 export function useSessionExpiration(onExpired: () => void) {
   const [session, setSession] = useState<SessionState>(() => {
-    const expiresAt = getTokenExpiration(localStorage.getItem('auth_token'))
+    const expiresAt = getTokenExpiration(getAuthToken())
     return {
       expiresAt,
       showWarning: false,
@@ -47,7 +48,7 @@ export function useSessionExpiration(onExpired: () => void) {
   })
 
   const signOut = useCallback(() => {
-    localStorage.removeItem('auth_token')
+    clearAuthToken()
     sessionStorage.removeItem('proxypay-incomplete-action')
     clearAuthorizationSecrets()
     onExpired()
@@ -56,6 +57,7 @@ export function useSessionExpiration(onExpired: () => void) {
   const extendSession = useCallback(async () => {
     try {
       const token = await proxyPayAPI.refreshSession()
+      if (token) setAuthToken(token)
       const expiresAt = getTokenExpiration(token)
       setSession({
         expiresAt,
