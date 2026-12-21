@@ -71,10 +71,10 @@ export function FeatureFlagDebugPanel(): React.JSX.Element {
 
       {/* Panel */}
       {open && (
-        <div className={styles.panel} role="dialog" aria-label="Feature flag debug panel">
+        <div className={styles.panel} role="dialog" aria-modal="true" aria-labelledby="feature-flag-debug-title">
           {/* Header */}
           <div className={styles.panelHeader}>
-            <span className={styles.panelTitle}>
+            <span id="feature-flag-debug-title" className={styles.panelTitle}>
               🚩 Feature Flags
               <span style={{ fontWeight: 400, opacity: 0.8 }}>
                 &nbsp;({enabledFlags.length}/{flags.length} on)

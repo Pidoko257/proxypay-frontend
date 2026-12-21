@@ -36,10 +36,10 @@ export const ComponentRenderDebugPanel = () => {
         ⚡
       </button>
       {open && (
-        <section className="render-debug-panel" role="dialog" aria-label="Component render profiler">
+        <section className="render-debug-panel" role="dialog" aria-modal="true" aria-labelledby="render-debug-title">
           <header className="render-debug-header">
             <div>
-              <strong>Component renders</strong>
+              <strong id="render-debug-title">Component renders</strong>
               <span>{components.length} profiled components</span>
             </div>
             <div className="render-debug-actions">

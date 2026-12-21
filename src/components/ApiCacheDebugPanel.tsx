@@ -49,10 +49,10 @@ export function ApiCacheDebugPanel(): React.JSX.Element {
 
       {/* Panel */}
       {open && (
-        <div className={styles.panel} role="dialog" aria-label="API cache debug panel">
+        <div className={styles.panel} role="dialog" aria-modal="true" aria-labelledby="api-cache-debug-title">
           {/* Header */}
           <div className={styles.panelHeader}>
-            <span className={styles.panelTitle}>
+            <span id="api-cache-debug-title" className={styles.panelTitle}>
               ⚡ API Cache
               <span style={{ fontWeight: 400, opacity: 0.8 }}>
                 &nbsp;({stats.totalEntries} entries, {stats.hitRate}% hit)

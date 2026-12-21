@@ -15,6 +15,7 @@
  */
 
 import { create } from 'zustand'
+import { redactPayload, redactUrl } from '../utils/redactPayload'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -65,7 +66,18 @@ function loadFromStorage(): RequestLogEntry[] {
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
     const cutoff = Date.now() - LOG_RETENTION_MS
-    return (parsed as RequestLogEntry[]).filter((e) => e.requestedAt > cutoff)
+    // Re-redact on load so entries persisted before #1109 are sanitised too.
+    return (parsed as RequestLogEntry[])
+      .filter((e) => e.requestedAt > cutoff)
+      .map((e) => ({
+        ...e,
+        url: redactUrl(e.url),
+        params: redactPayload(e.params ?? {}),
+        requestHeaders: redactPayload(e.requestHeaders ?? {}),
+        ...(e.responseHeaders
+          ? { responseHeaders: redactPayload(e.responseHeaders) }
+          : {}),
+      }))
   } catch {
     return []
   }
@@ -129,9 +141,9 @@ export const useInterceptorLogStore = create<InterceptorLogStore>((set, get) => 
       id,
       requestedAt: Date.now(),
       method: method.toUpperCase(),
-      url,
-      params,
-      requestHeaders,
+      url: redactUrl(url),
+      params: redactPayload(params),
+      requestHeaders: redactPayload(requestHeaders),
       status: 'pending',
     }
     set((state) => {
@@ -152,7 +164,7 @@ export const useInterceptorLogStore = create<InterceptorLogStore>((set, get) => 
                 ? 'success'
                 : 'error') as LogEntryStatus,
               statusCode,
-              responseHeaders,
+              responseHeaders: redactPayload(responseHeaders),
               durationMs,
             }
           : e,
@@ -230,6 +242,6 @@ export const useInterceptorLogStore = create<InterceptorLogStore>((set, get) => 
       const term = filter.endpoint.toLowerCase()
       visible = visible.filter((e) => e.url.toLowerCase().includes(term))
     }
-    return JSON.stringify(visible, null, 2)
+    return JSON.stringify(redactPayload(visible), null, 2)
   },
 }))
