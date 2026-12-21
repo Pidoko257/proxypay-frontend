@@ -1,13 +1,13 @@
-import React, { useState } from 'react'
-import { CalendarClock, Download, FileText, Loader, X } from 'lucide-react'
+import React, { useEffect, useState } from 'react'
+import { AlertCircle, CalendarClock, Download, FileText, Loader, X } from 'lucide-react'
 import { useTransactionStore } from '../stores/transactionStore'
 import { proxyPayAPI } from '../services/api'
 import { CSVExporter } from '../services/csv'
-import { 
-  printTransactionReport, 
+import type { ChunkedExportProgress } from '../services/csv'
+import { checkpointManager } from '../services/exportCheckpoint'
+import {
   printTransactionReportAsync,
-  cancelReportGeneration,
-  isReportGenerationInProgress 
+  cancelReportGeneration
 } from '../services/print'
 import '../styles/ExportButton.css'
 import { canAccess } from '../auth/access'
@@ -26,6 +26,37 @@ export const ExportButton: React.FC = () => {
   const [reportGenerating, setReportGenerating] = useState(false)
   const [reportProgress, setReportProgress] = useState(0)
   const [exportAnnouncement, setExportAnnouncement] = useState('')
+  const [lastCheckpointId, setLastCheckpointId] = useState<string | null>(null)
+  const [canResume, setCanResume] = useState(false)
+
+  // Check for resumable exports on component mount
+  useEffect(() => {
+    const checkForCheckpoints = async () => {
+      try {
+        const checkpoints = await checkpointManager.getAllCheckpoints()
+        const inProgressCheckpoint = checkpoints.find(
+          (cp) => cp.status === 'in_progress'
+        )
+        if (inProgressCheckpoint) {
+          setLastCheckpointId(inProgressCheckpoint.id)
+          setCanResume(true)
+        }
+      } catch (error) {
+        logger.error('Failed to check for checkpoints:', error)
+      }
+    }
+
+    checkForCheckpoints()
+
+    // Periodically check for expired checkpoints
+    const interval = setInterval(() => {
+      checkpointManager.clearExpiredCheckpoints().catch((error) =>
+        logger.error('Failed to clear expired checkpoints:', error)
+      )
+    }, 1000 * 60 * 5) // Every 5 minutes
+
+    return () => clearInterval(interval)
+  }, [])
 
   if (!canAccess('transaction-export')) {
     return null
@@ -42,37 +73,111 @@ export const ExportButton: React.FC = () => {
     setExportAnnouncement('Preparing transaction export.')
 
     try {
-      const totalRows = transactions.length
-      const isLargeExport = totalRows > 10000
-
-      if (isLargeExport) {
-        const increment = Math.max(1, Math.floor(totalRows / 10))
-        for (let i = 0; i < totalRows; i += increment) {
-          const nextProgress = Math.min((i / totalRows) * 100, 99)
-          setProgress(nextProgress)
+      const { csv, checkpointId } = await CSVExporter.generateCSVChunked(
+        transactions,
+        includeAudit,
+        (chunkProgress: ChunkedExportProgress) => {
+          const percentComplete = Math.round(chunkProgress.percentComplete)
+          setProgress(percentComplete)
           setExportAnnouncement(
-            `Exporting ${totalRows} transactions: ${Math.round(nextProgress)}% complete.`
+            `Exporting ${chunkProgress.totalCount} transactions: ${percentComplete}% complete.`
           )
-          await new Promise((resolve) => setTimeout(resolve, 50))
         }
-      }
+      )
 
-      const csv = CSVExporter.generateCSV(transactions, includeAudit)
       const filename = CSVExporter.generateFilename('transactions')
       CSVExporter.downloadCSV(csv, filename)
 
       setProgress(100)
-      setExportAnnouncement(`Export complete: ${totalRows} transactions downloaded.`)
+      setExportAnnouncement(
+        `Export complete: ${transactions.length} transactions downloaded.`
+      )
       setShowOptions(false)
       alert(`Exported ${transactions.length} transaction${transactions.length !== 1 ? 's' : ''} successfully`)
+
+      // Clear the checkpoint after successful export
+      if (checkpointId) {
+        await checkpointManager
+          .deleteCheckpoint(checkpointId)
+          .catch((error) =>
+            logger.error('Failed to clear export checkpoint:', error)
+          )
+      }
 
       setTimeout(() => {
         setExporting(false)
         setProgress(0)
+        setCanResume(false)
+        setLastCheckpointId(null)
       }, 1500)
     } catch (error) {
       logger.error('Export failed:', error)
-      alert('Failed to export transactions. Please try again.')
+      alert('Failed to export transactions. You can resume the export if you try again.')
+      setExporting(false)
+      setProgress(0)
+    }
+  }
+
+  const handleResumeExport = async () => {
+    if (!lastCheckpointId) {
+      alert('No export to resume')
+      return
+    }
+
+    setExporting(true)
+    setProgress(0)
+    setExportAnnouncement('Resuming transaction export from checkpoint.')
+
+    try {
+      const result = await CSVExporter.resumeExportFromCheckpoint(
+        lastCheckpointId,
+        transactions,
+        (chunkProgress: ChunkedExportProgress) => {
+          const percentComplete = Math.round(chunkProgress.percentComplete)
+          setProgress(percentComplete)
+          setExportAnnouncement(
+            `Resuming export: ${percentComplete}% complete (${chunkProgress.processedCount}/${chunkProgress.totalCount})`
+          )
+        }
+      )
+
+      if (!result) {
+        alert('Checkpoint expired. Please start a new export.')
+        setCanResume(false)
+        setLastCheckpointId(null)
+        setExporting(false)
+        return
+      }
+
+      const { csv, checkpointId } = result
+      const filename = CSVExporter.generateFilename('transactions')
+      CSVExporter.downloadCSV(csv, filename)
+
+      setProgress(100)
+      setExportAnnouncement(
+        `Export complete: ${transactions.length} transactions downloaded.`
+      )
+      setShowOptions(false)
+      alert(
+        `Export resumed and completed: ${transactions.length} transaction${transactions.length !== 1 ? 's' : ''}`
+      )
+
+      // Clear the checkpoint after successful export
+      await checkpointManager
+        .deleteCheckpoint(checkpointId)
+        .catch((error) =>
+          logger.error('Failed to clear export checkpoint:', error)
+        )
+
+      setTimeout(() => {
+        setExporting(false)
+        setProgress(0)
+        setCanResume(false)
+        setLastCheckpointId(null)
+      }, 1500)
+    } catch (error) {
+      logger.error('Resume export failed:', error)
+      alert('Failed to resume export. Please try again or start a new export.')
       setExporting(false)
       setProgress(0)
     }
@@ -234,6 +339,22 @@ export const ExportButton: React.FC = () => {
         <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
           {exportAnnouncement}
         </div>
+
+        {canResume && !exporting && !reportGenerating && (
+          <div className="export-recovery-banner" role="status" aria-live="polite">
+            <AlertCircle size={18} />
+            <span>
+              You have an incomplete export from a previous attempt. Would you like to resume it?
+            </span>
+            <button
+              className="action-button secondary"
+              onClick={handleResumeExport}
+              type="button"
+            >
+              Resume Export
+            </button>
+          </div>
+        )}
 
         {showOptions && !exporting && !reportGenerating && (
           <div className="export-options" role="group" aria-label="Export options">
