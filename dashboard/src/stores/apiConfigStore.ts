@@ -58,13 +58,21 @@ const STORAGE_KEY = 'proxypay-api-config'
 // ─── Validation ───────────────────────────────────────────────────────────────
 
 export function isValidApiUrl(url: string): boolean {
-  if (!url) return false
+  const value = url.trim()
+  if (!value || /\s/.test(value) || value.includes('\\')) return false
+  // Root-relative paths (e.g. /api) are valid; protocol-relative
+  // URLs (//host) are not, as they silently point at another origin.
+  if (value.startsWith('/')) return !value.startsWith('//')
   try {
-    const parsed = new URL(url)
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:'
+    const parsed = new URL(value)
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.hostname.length > 0 &&
+      !parsed.username &&
+      !parsed.password
+    )
   } catch {
-    // Relative paths (e.g. /api) are also valid
-    return url.startsWith('/')
+    return false
   }
 }
 
@@ -85,7 +93,10 @@ function loadConfig(): PersistedConfig {
     const parsed = JSON.parse(raw) as Partial<PersistedConfig>
     return {
       environment: parsed.environment ?? 'production',
-      customUrl: parsed.customUrl ?? '',
+      customUrl:
+        parsed.customUrl && isValidApiUrl(parsed.customUrl)
+          ? parsed.customUrl.trim()
+          : '',
     }
   } catch {
     return { environment: 'production', customUrl: '' }
@@ -145,9 +156,12 @@ export const useApiConfigStore = create<ApiConfigStore>((set, get) => ({
   },
 
   setCustomUrl: (url) => {
+    // Never persist an invalid URL, even if a caller bypasses the form.
+    if (!isValidApiUrl(url)) return
+    const customUrl = url.trim()
     const environment = get().environment
-    saveConfig({ environment, customUrl: url })
-    set({ customUrl: url, testResult: null, testError: null })
+    saveConfig({ environment, customUrl })
+    set({ customUrl, testResult: null, testError: null })
   },
 
   getEffectiveBaseUrl: () => {

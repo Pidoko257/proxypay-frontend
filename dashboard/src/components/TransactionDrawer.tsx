@@ -4,6 +4,7 @@ import { ExternalLink, Printer, X, ChevronDown, ChevronRight } from 'lucide-reac
 import { Transaction } from '../services/api'
 import { printTransactionReceipt } from '../services/print'
 import '../styles/TransactionDrawer.css'
+import { logger } from '../utils/logger'
 
 interface TransactionDrawerProps {
   transaction: Transaction | null
@@ -65,7 +66,7 @@ export const TransactionDrawer: React.FC<TransactionDrawerProps> = ({
     try {
       printTransactionReceipt(transaction)
     } catch (error) {
-      console.error('Receipt generation failed:', error)
+      logger.error('Receipt generation failed:', error)
       alert(error instanceof Error ? error.message : 'Failed to generate receipt')
     }
   }

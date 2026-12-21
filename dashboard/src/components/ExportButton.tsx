@@ -7,6 +7,7 @@ import { printTransactionReport } from '../services/print'
 import '../styles/ExportButton.css'
 import { canAccess } from '../auth/access'
 import { ExportScheduleDialog } from './ExportScheduleDialog'
+import { logger } from '../utils/logger'
 
 export const ExportButton: React.FC = () => {
   const { transactions, filters } = useTransactionStore()
@@ -67,7 +68,7 @@ export const ExportButton: React.FC = () => {
         setProgress(0)
       }, 1500)
     } catch (error) {
-      console.error('Export failed:', error)
+      logger.error('Export failed:', error)
       toastError('Failed to export transactions. Please try again.')
       setExporting(false)
       setProgress(0)
@@ -101,7 +102,7 @@ export const ExportButton: React.FC = () => {
       setScheduledFor('')
       setShowOptions(false)
     } catch (error) {
-      console.error('Scheduling export failed after retries:', error)
+      logger.error('Scheduling export failed after retries:', error)
       alert('Failed to schedule export after retrying. Please check your connection and try again.')
     } finally {
       setScheduling(false)
@@ -140,7 +141,7 @@ export const ExportButton: React.FC = () => {
                         : `This destination is not in the trusted allowlist (${validatedUrl.url.host}). Continue?`
                     )
                   ) return
-                  console.info('[security-audit] External redirect approved', {
+                  logger.info('[security-audit] External redirect approved', {
                     host: validatedUrl.url.host,
                     timestamp: new Date().toISOString(),
                   })

@@ -1,3 +1,4 @@
+import { logger } from '../utils/logger'
 export interface PerformanceMetric {
   name: string
   value: number
@@ -108,7 +109,7 @@ export const recordComponentRender = (
     tags: { component, baseDuration: baseDuration.toFixed(2), phase },
   }, false, false)
   if (import.meta.env.DEV) {
-    console.debug(`[render-profile] ${component}: ${actualDuration.toFixed(2)}ms (${phase})`)
+    logger.debug(`[render-profile] ${component}: ${actualDuration.toFixed(2)}ms (${phase})`)
   }
 }
 

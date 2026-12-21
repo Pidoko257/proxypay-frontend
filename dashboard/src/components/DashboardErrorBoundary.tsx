@@ -2,6 +2,7 @@ import React from 'react'
 import * as Sentry from '@sentry/react'
 import { captureScreenshot, storeScreenshot } from '../services/screenshotCapture'
 import { ErrorScreenshotDialog } from './ErrorScreenshotDialog'
+import { logger } from '../utils/logger'
 
 interface DashboardErrorBoundaryProps {
   children: React.ReactNode
@@ -52,7 +53,7 @@ export class DashboardErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error('Dashboard component error', error, info.componentStack)
+    logger.error('Dashboard component error', error, info.componentStack)
     const issues = getValidationIssues(error)
     let eventId: string | undefined
     Sentry.withScope((scope) => {
@@ -89,7 +90,7 @@ export class DashboardErrorBoundary extends React.Component<
         }
       })
       .catch((err) => {
-        console.warn('Screenshot capture failed', err)
+        logger.warn('Screenshot capture failed', err)
       })
   }
 

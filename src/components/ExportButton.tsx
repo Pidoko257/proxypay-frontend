@@ -157,9 +157,11 @@ function ExportButtonInner({ data, filename = 'export', label = 'Export', classN
           ref={panelRef}
           className="export-panel"
           role="dialog"
-          aria-label="Export options"
+          aria-modal="true"
+          aria-labelledby="export-options-title"
         >
           <div className="export-panel-section">
+            <span id="export-options-title" hidden>Export options</span>
             <span className="export-panel-label">Format</span>
             <div className="export-format-options" role="radiogroup" aria-label="Export format">
               {(['csv', 'json', 'xml'] as ExportFormat[]).map(f => (

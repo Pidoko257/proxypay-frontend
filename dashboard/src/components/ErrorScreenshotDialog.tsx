@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { captureScreenshot } from '../services/screenshotCapture'
 import '../styles/ErrorScreenshotDialog.css'
+import { logger } from '../utils/logger'
 
 // ---------------------------------------------------------------------------
 // Types
@@ -106,7 +107,7 @@ export function ErrorScreenshotDialog({
       setDataUrl(newUrl)
     } catch (err) {
       setCaptureError('Capture failed. Please try again.')
-      console.error('Manual screenshot capture failed', err)
+      logger.error('Manual screenshot capture failed', err)
     } finally {
       setIsCapturing(false)
     }

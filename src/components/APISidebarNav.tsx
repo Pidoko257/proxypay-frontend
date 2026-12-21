@@ -415,8 +415,9 @@ export default function APISidebarNav({
         </div>
       )}
       {quickSearchOpen && (
-        <div className={styles.quickSearchOverlay} role="dialog" aria-label="Quick endpoint search">
+        <div className={styles.quickSearchOverlay} role="dialog" aria-modal="true" aria-labelledby="quick-search-title">
           <div className={styles.quickSearch}>
+            <span id="quick-search-title" hidden>Quick endpoint search</span>
             <input
               autoFocus
               type="search"
